@@ -368,6 +368,17 @@ export async function subscribeChannelPointsRedemptionAdd(broadcasterUserId) {
         logger.info({ broadcasterUserId, type: 'channel.channel_points_custom_reward_redemption.add' },
             'Successfully subscribed to channel points redemption.add');
         clearEventSubSubscriptionsCache();
+    } else {
+        // A 403 means the broadcaster's authorization is gone (revoked or never granted),
+        // so Daily Check-In stays silent until they reconnect the bot.
+        const is403 = result.error && result.error.includes('403');
+        logger.warn({
+            broadcasterUserId,
+            error: result.error,
+            type: 'channel.channel_points_custom_reward_redemption.add'
+        }, is403
+            ? 'Channel points redemption subscription rejected (broadcaster must re-authorize) - Daily Check-In will not respond'
+            : 'Failed to subscribe to channel points redemption.add - Daily Check-In will not respond');
     }
     return result;
 }
