@@ -60,7 +60,7 @@
     },
     "overrides": {
         "test-exclude": "^7.0.0",
-        "minimatch": ">=10.2.1",
+        "minimatch": ">=11.0.8",
         "uuid": "~11.1.1",
         "protobufjs": "^7.6.5",
         "js-yaml": "^3.15.2",
