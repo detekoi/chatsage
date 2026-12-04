@@ -19,6 +19,7 @@ import { withLlmCaller } from '../llm/llmRequestLog.js';
 import { customCommandSource } from '../llm/inferenceHistoryStorage.js';
 import config from '../../config/index.js';
 import { hasPermissionLevel } from '../../lib/permissions.js';
+import { channelSupports, qualifyFor } from '../../lib/platform.js';
 import { sendLocalized } from '../../lib/localizedMessage.js';
 
 
@@ -83,6 +84,7 @@ async function _isCustomCommandOnCooldown(channelName, commandName, cooldownMs) 
  */
 function _createFollowageResolver(channelName) {
     return async (targetDisplayName, channel) => {
+        if (!channelSupports(channel || channelName, 'followage')) return 'followage unavailable';
         try {
             const broadcasterToken = await getBroadcasterAccessToken(channel || channelName);
             if (!broadcasterToken) return 'followage unavailable (auth required)';
@@ -310,7 +312,7 @@ async function _tryCustomCommand(channelName, tags, commandCandidates, args) {
         // Fetch user pronouns for variable parsing
         const userLogin = tags.username?.toLowerCase() || '';
         const { pronounService } = await import('../../lib/pronounService.js');
-        const grammar = await pronounService.getUserPronouns(userLogin);
+        const grammar = await pronounService.getUserPronouns(qualifyFor(channelName, userLogin));
         const userPronouns = grammar ? { display: grammar.display, grammar } : null;
 
         // Resolve the use count before parsing variables

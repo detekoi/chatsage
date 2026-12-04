@@ -6,6 +6,7 @@ import { nameFromCode } from '../../lib/i18n.js';
 import { saveUserTranslation, removeUserTranslation, loadAllUserTranslations } from './translationStorage.js';
 import { getEmoteContextString } from '../../lib/geminiEmoteDescriber.js';
 import { captureMemories } from '../memory/memoryExtractor.js';
+import { PLATFORM_TWITCH, platformOf } from '../../lib/platform.js';
 
 // --- Interfaces (for clarity, not strictly enforced in JS) ---
 /*
@@ -27,6 +28,7 @@ interface StreamContext {
     viewerCount: number | null;
     startedAt: string | null;
     offlineMissCount: number; // consecutive polls reporting offline
+    isLive: boolean | null; // explicit live flag from a platform that reports one; null = infer from game (Twitch)
 }
 
 interface UserState {
@@ -185,6 +187,7 @@ function _getOrCreateChannelState(channelName) {
                 viewerCount: 0,
                 startedAt: null,
                 offlineMissCount: 0,
+                isLive: null,
             },
             userStates: new Map(), // <-- Initialize the userStates Map here
             botLanguage: undefined, // undefined = never configured; a stored doc (even language:null) makes it explicit
@@ -321,6 +324,10 @@ async function addMessage(channelName, username, message, tags) {
  */
 function updateStreamContext(channelName, streamInfo) {
     const state = _getOrCreateChannelState(channelName);
+    // A platform that reports live state explicitly (a live AltStream channel can have no game)
+    // passes isLive; once set, the channel stays on that flag. Twitch never passes it, so its
+    // liveness keeps being inferred from the game as before.
+    if (typeof streamInfo.isLive === 'boolean') state.streamContext.isLive = streamInfo.isLive;
     state.streamContext.game = _normalizeStringOrNull(streamInfo.game) ?? null;
     state.streamContext.gameId = _normalizeStringOrNull(streamInfo.gameId) ?? state.streamContext.gameId ?? null;
     state.streamContext.title = _normalizeStringOrNull(streamInfo.title) ?? null;
@@ -375,6 +382,7 @@ function clearStreamContext(channelName) {
     state.streamContext.tags = [];
     state.streamContext.viewerCount = 0;
     state.streamContext.startedAt = null;
+    if (typeof state.streamContext.isLive === 'boolean') state.streamContext.isLive = false;
     state.streamContext.lastUpdated = new Date();
     state.streamContext.fetchErrorCount = 0; // Reset error count
     state.streamContext.offlineMissCount = 0; // Reset after clearing
@@ -442,6 +450,9 @@ function getContextForLLM(channelName, currentUsername, currentMessage, userPron
         streamLanguage: _nonEnglishStreamLanguage(state.streamContext.language),
         viewerCount: state.streamContext.viewerCount ?? 0,
         streamStartedAt: state.streamContext.startedAt ?? null,
+        // Explicit live flag (true/false) from a platform that reports one; null means infer from
+        // streamGame. See liveStatus.isStreamLive.
+        streamIsLive: typeof state.streamContext.isLive === 'boolean' ? state.streamContext.isLive : null,
         chatSummary: state.chatSummary || "No conversation summary available yet.", // Provide default
         recentChatHistory: _formatRecentHistory(recentHistory),
         username: currentUsername, // Pass these through
@@ -587,11 +598,18 @@ function _formatRecentHistoryWithOrigin(messages) {
 }
 
 /**
- * Lazily fetches and caches the broadcaster ID for a channel name.
+ * Lazily fetches and caches the Twitch broadcaster ID for a channel name. Callers hand the ID to
+ * Helix, so a channel on another platform has none here (its Firestore key comes from
+ * channelDocKey instead).
  * @param {string} channelName - Channel name (without '#').
- * @returns {Promise<string | null>} Broadcaster user ID, or null if lookup fails.
+ * @returns {Promise<string | null>} Broadcaster user ID, or null if lookup fails or the channel is
+ *   not on Twitch.
  */
 async function getBroadcasterId(channelName) {
+    if (platformOf(channelName) !== PLATFORM_TWITCH) {
+        logger.debug({ channel: channelName }, 'No Twitch broadcaster ID for a channel on another platform.');
+        return null;
+    }
     const state = _getOrCreateChannelState(channelName);
     if (state.broadcasterId) {
         logger.debug(`[${channelName}] Using cached broadcaster ID: ${state.broadcasterId}`);
@@ -624,7 +642,8 @@ async function getBroadcasterId(channelName) {
 }
 
 /**
- * Gets a list of channels and their broadcaster IDs currently managed.
+ * Gets a list of Twitch channels and their broadcaster IDs currently managed, for the Helix
+ * stream poller. Channels on other platforms are left out: their stream state arrives by webhook.
  * Will attempt to fetch missing IDs.
  * @returns {Promise<Array<{channelName: string, broadcasterId: string}>>} List of channels ready for polling.
  */
@@ -636,6 +655,7 @@ async function getChannelsForPolling() {
     const channelsNeedingId = new Set();
 
     for (const channelName of channelStates.keys()) {
+        if (platformOf(channelName) !== PLATFORM_TWITCH) continue;
         const state = channelStates.get(channelName);
         if (state.broadcasterId) {
             channelsToPoll.push({ channelName: state.channelName, broadcasterId: state.broadcasterId });

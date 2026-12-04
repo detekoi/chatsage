@@ -28,7 +28,7 @@ async function execute(context) {
             return;
         }
 
-        const structured = await structureManualMemory(rawText);
+        const structured = await structureManualMemory(rawText, channelName);
         const result = await saveMemory(channelName, {
             ...structured,
             source: 'manual',

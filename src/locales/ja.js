@@ -213,6 +213,13 @@ export default {
             "GeoGameGeoRegion": "Geo-Game: !geo [地域] [ラウンド数] (現実版開始), !geo game [タイトル] [ラウンド数] (ゲーム版開始), !geo stop (モデレーター/開始者), !geo config <設定...> (モデレーター), !geo resetconfig (モデレーター), !geo leaderboard, !geo clearleaderboard (モデレーター), !geo report <理由...>, !geo help",
             "UnknownCommandFormatOr": "コマンドの形式が無効か、余分な引数があります。!geo help を使用してください。"
         },
+        "deslop": {
+            "TurnedOn": "De-Slopがオンになったよ。文章からAIっぽい無駄な表現をカットするね。!deslop off でオフにできるよ。",
+            "TurnedOff": "De-Slopがオフになったよ。!deslop on でまたオンにできるよ。",
+            "StatusOn": "De-Slopはオンだよ。モデレーターは !deslop off でオフにできるよ。",
+            "StatusOff": "De-Slopはオフだよ。モデレーターは !deslop on でオンにできるよ。",
+            "SorrySomethingWentWrong": "ごめん、設定を変更できなかったよ。あとでもう一度試してね。"
+        },
         "help": {
             "CommandList": "コマンド一覧はこちらでご覧いただけます: {url}"
         },
@@ -327,7 +334,8 @@ export default {
             "UserNotFound": "ユーザー「{targetUsername}」が見つかりません。"
         },
         "commandProcessor": {
-            "OopsSomethingWentWrong": "おっと！!{command} の実行中に問題が発生しました。"
+            "OopsSomethingWentWrong": "おっと！!{command} の実行中に問題が発生しました。",
+            "NotAvailableOnPlatform": "!{command} は {platform} では使えません。"
         },
         "messageHandlers": {
             "OkayStoppedTranslationsGlobally": "了解、{count}人のグローバル翻訳を停止しました。",
@@ -347,13 +355,6 @@ export default {
             "GamesInvalid": "次のゲームから1つ以上指定してください: {options}。例: !timedgames games trivia,riddle",
             "GamesSet": "定期ゲームの対象を設定しました: {games}。",
             "SaveFailed": "定期ゲームの設定を保存できませんでした。もう一度お試しください。"
-        },
-        "deslop": {
-            "TurnedOn": "De-Slopがオンになったよ。文章からAIっぽい無駄な表現をカットするね。!deslop off でオフにできるよ。",
-            "TurnedOff": "De-Slopがオフになったよ。!deslop on でまたオンにできるよ。",
-            "StatusOn": "De-Slopはオンだよ。モデレーターは !deslop off でオフにできるよ。",
-            "StatusOff": "De-Slopはオフだよ。モデレーターは !deslop on でオンにできるよ。",
-            "SorrySomethingWentWrong": "ごめん、設定を変更できなかったよ。あとでもう一度試してね。"
         }
     },
     "result": {
@@ -513,5 +514,8 @@ export default {
         "timedgames": {
             "Help": "使い方: !timedgames [on|off] | !timedgames interval <分> | !timedgames games trivia,geo,riddle"
         }
+    },
+    "autoChat": {
+        "FirstChatterWelcome": "@{displayName}、チャットへようこそ！来てくれて嬉しいよ。"
     }
 };

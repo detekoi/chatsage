@@ -1,6 +1,7 @@
 // src/components/twitch/streamImageCapture.js
 import axios from 'axios';
 import logger from '../../lib/logger.js';
+import { channelSupports } from '../../lib/platform.js';
 
 /**
  * Constructs a standard Twitch thumbnail URL for a channel
@@ -18,6 +19,8 @@ function constructThumbnailUrl(channelName) {
  * @returns {Promise<Buffer|null>} The thumbnail image as a Buffer or null if failed
  */
 export async function fetchStreamThumbnail(channelName) {
+    // The thumbnail URL is Twitch's CDN; other platforms have no equivalent yet.
+    if (!channelSupports(channelName, 'streamThumbnail')) return null;
     try {
         // Construct standard thumbnail URL
         const thumbnailUrl = constructThumbnailUrl(channelName);

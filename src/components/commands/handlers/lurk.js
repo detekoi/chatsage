@@ -8,6 +8,7 @@ import { applyDeslop } from '../../../lib/deslop.js';
 import { getContextManager } from '../../context/contextManager.js';
 import { getEmoteImageParts } from '../../../lib/geminiEmoteDescriber.js';
 import { pronounService } from '../../../lib/pronounService.js';
+import { qualifyFor } from '../../../lib/platform.js';
 
 /**
  * Handler for the !lurk command.
@@ -28,7 +29,7 @@ const lurkHandler = {
         try {
             // Fetch user pronouns
             const userLogin = (user?.username || displayName).toLowerCase();
-            const grammar = await pronounService.getUserPronouns(userLogin);
+            const grammar = await pronounService.getUserPronouns(qualifyFor(channelName, userLogin));
             const userPronouns = grammar ? { display: grammar.display, grammar } : null;
 
             // Get the full context object from the context manager (proceed even if unavailable)

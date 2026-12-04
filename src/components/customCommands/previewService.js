@@ -15,6 +15,7 @@ import { buildContextPrompt } from '../llm/gemini/prompts.js';
 import { CHECKIN_SOURCE, customCommandSource, timerSource } from '../llm/inferenceHistoryStorage.js';
 import { buildTimerStreamContext } from '../timers/timerManager.js';
 import { getBroadcasterIdForChannel } from '../../lib/allowList.js';
+import { isValidChannelName, stripPlatform } from '../../lib/platform.js';
 
 /** Preview kinds, matching the three AI-authored features in the dashboard. */
 export const PREVIEW_KINDS = ['command', 'timer', 'checkin'];
@@ -38,7 +39,7 @@ const SAMPLE_FOLLOWAGE = '1 year, 2 months';
  */
 export function validatePreviewRequest(body) {
     if (!body || typeof body !== 'object') return 'Request body must be a JSON object.';
-    if (typeof body.channel !== 'string' || !NAME_PATTERN.test(body.channel)) return 'Invalid channel.';
+    if (!isValidChannelName(body.channel)) return 'Invalid channel.';
     if (!PREVIEW_KINDS.includes(body.kind)) return `kind must be one of: ${PREVIEW_KINDS.join(', ')}.`;
     if (typeof body.prompt !== 'string' || body.prompt.trim() === '') return 'prompt is required.';
     if (body.prompt.length > MAX_PREVIEW_PROMPT_LENGTH) return `prompt must be ${MAX_PREVIEW_PROMPT_LENGTH} characters or fewer.`;
@@ -73,8 +74,8 @@ function safeLlmContext(contextManager, ...args) {
 export async function generatePreview({ channel, kind, prompt, name = null, args = '' }) {
     const contextManager = getContextManager();
     const botLanguage = contextManager.getBotLanguage(channel) || null;
-    // The broadcaster stands in for the triggering viewer.
-    const sampleUser = channel;
+    // The broadcaster stands in for the triggering viewer, under the login viewers see.
+    const sampleUser = stripPlatform(channel);
     const sampleUserId = getBroadcasterIdForChannel(channel);
     const argList = (args || '').trim() ? args.trim().split(/\s+/) : [];
     const streamContext = contextManager.getStreamContextSnapshot(channel);

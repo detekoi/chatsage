@@ -311,13 +311,16 @@ class LifecycleManager {
 
         for (const [channelName] of channelStates) {
             const streamContext = contextManager.getStreamContextSnapshot(channelName);
-            // A stream is live if startedAt is set (not null) and game is not 'N/A'
-            // Both conditions ensure we're checking current live status, not stale data
-            const isLive = streamContext &&
-                streamContext.startedAt !== null &&
-                streamContext.startedAt !== 'N/A' &&
-                streamContext.game !== 'N/A' &&
-                streamContext.game !== null;
+            // A platform that reports live state explicitly is taken at its word (a live
+            // AltStream channel can have no game). Otherwise a stream is live if startedAt is
+            // set (not null) and game is not 'N/A'; both conditions ensure we're checking
+            // current live status, not stale data.
+            const isLive = streamContext && (typeof streamContext.isLive === 'boolean'
+                ? streamContext.isLive
+                : streamContext.startedAt !== null &&
+                    streamContext.startedAt !== 'N/A' &&
+                    streamContext.game !== 'N/A' &&
+                    streamContext.game !== null);
 
             if (isLive) {
                 const login = String(channelName).toLowerCase();

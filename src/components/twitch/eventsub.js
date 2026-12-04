@@ -48,7 +48,7 @@ export function markEventSubReady() {
  * Wait for initialization with a timeout.
  * Returns true if initialized, false if timed out.
  */
-async function waitForInit(timeoutMs = 15000) {
+export async function waitForInit(timeoutMs = 15000) {
     if (_isInitialized) return true;
     const timeout = new Promise(resolve => setTimeout(() => resolve(false), timeoutMs));
     const ready = _initPromise.then(() => true);
@@ -160,9 +160,15 @@ function resolveEventChannel(notification) {
  *
  * Fails open: if Firestore cannot be reached the event is handled here, which
  * is how the bot behaved before ownership existed.
+ * Also used by the AltStream webhook (altstream/webhook.js), whose raw body
+ * carries `platform: 'altstream'` so the owner's inbox handler can tell it apart.
+ * @param {{broadcasterId: string, channelName: string}} target
+ * @param {string} messageId
+ * @param {Buffer|string} rawBody
+ * @param {boolean} isChat
  * @returns {Promise<boolean>} True when forwarded and nothing is left to do here.
  */
-async function forwardIfNotOwner(target, messageId, rawBody, isChat) {
+export async function forwardIfNotOwner(target, messageId, rawBody, isChat) {
     if (!isOwnershipEnabled()) return false;
     // Only channels the bot serves are worth a lease. processNotification drops the rest.
     if (!target.channelName || !(await isChannelActive(target.broadcasterId))) return false;
@@ -208,6 +214,12 @@ async function forwardIfNotOwner(target, messageId, rawBody, isChat) {
  * @param {string} messageId
  */
 export async function handleForwardedNotification(notification, messageId) {
+    // AltStream events share the inbox; their payload names the platform.
+    if (notification?.platform === 'altstream') {
+        const { handleForwardedAltstreamEvent } = await import('../altstream/webhook.js');
+        await handleForwardedAltstreamEvent(notification, messageId);
+        return;
+    }
     if (notification?.subscription?.type === 'channel.chat.message') {
         if (processedEventIds.has(messageId)) {
             logger.warn({ messageId }, 'Dropping duplicate forwarded chat message (in-memory dedup)');

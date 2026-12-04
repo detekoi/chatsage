@@ -6,6 +6,7 @@ import { buildContextPrompt } from '../../llm/llmClient.js';
 import { isPrivilegedUser } from '../../../lib/permissions.js';
 import { sendLocalized } from '../../../lib/localizedMessage.js';
 import { normalizeLogin, resolveUserIds } from '../../../lib/userIdentity.js';
+import { qualifyFor, stripPlatform } from '../../../lib/platform.js';
 
 /**
  * Handler for the !translate command with LLM-based argument parsing.
@@ -52,8 +53,10 @@ const translateHandler = {
         const { action, targetUser, language } = parsed;
 
         // --- Determine effective target ---
+        // The login rules are the channel's platform's; the login itself stays bare here.
+        const normalizedTarget = targetUser ? normalizeLogin(qualifyFor(channelName, targetUser)) : null;
         const targetUsernameLower = targetUser
-            ? (normalizeLogin(targetUser) || String(targetUser).toLowerCase())
+            ? (normalizedTarget ? stripPlatform(normalizedTarget) : String(targetUser).toLowerCase())
             : invokingUsernameLower;
 
         // --- Permission checks ---
@@ -85,8 +88,9 @@ const translateHandler = {
         // --- Resolve the target's Twitch user ID ---
         let targetUserId = invokingUserId;
         if (targetUsernameLower !== invokingUsernameLower) {
-            const resolved = await resolveUserIds([targetUsernameLower]);
-            targetUserId = resolved.get(targetUsernameLower) || null;
+            const lookupLogin = qualifyFor(channelName, targetUsernameLower);
+            const resolved = await resolveUserIds([lookupLogin]);
+            targetUserId = resolved.get(lookupLogin) || null;
             if (!targetUserId) {
                 logger.info({ channel: channelName, targetUsername: targetUsernameLower }, '[TranslateCommand] Target user could not be resolved to a Twitch user ID');
                 await sendLocalized(channel, 'cmd.translate.UserNotFound', { targetUsername: targetUsernameLower }, `User "${targetUsernameLower}" not found.`, { replyToId });

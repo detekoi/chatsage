@@ -15,8 +15,14 @@
 // keeps in sync with managedChannels. Resolution failing is a configuration
 // error and is reported as such rather than silently falling back to the
 // name, which would fork a channel's data across two documents.
+//
+// Channels on other platforms follow the same rule with platform-qualified
+// values (src/lib/platform.js): an AltStream channel 'as:foo' is keyed
+// 'as:<AltStream user ID>', so it can never share a document with the Twitch
+// channel 'foo'.
 
 import { getBroadcasterIdForChannel, getChannelNameForBroadcasterId } from './allowList.js';
+import { isQualifiedUserId, platformOf, stripPlatform, withPlatform } from './platform.js';
 
 export class UnresolvedChannelError extends Error {
     /**
@@ -39,13 +45,14 @@ export function normalizeChannelName(channelName) {
 }
 
 /**
- * Whether a document ID is a broadcaster ID rather than a legacy login key.
- * Twitch user IDs are numeric; logins must start with a letter or underscore.
+ * Whether a document ID is a channel key rather than a legacy login key.
+ * Twitch keys are numeric broadcaster IDs (logins must start with a letter or
+ * underscore); AltStream keys are 'as:' plus the AltStream user ID.
  * @param {string} docId
  * @returns {boolean}
  */
 export function isBroadcasterIdKey(docId) {
-    return /^\d+$/.test(String(docId || ''));
+    return isQualifiedUserId(String(docId || ''));
 }
 
 /**
@@ -76,14 +83,18 @@ export function channelDocKey(channelName) {
  * copy, and Firestore lists it after (logins sort after digits), so it would
  * otherwise overwrite the migrated data in every loader's map.
  *
- * @param {string} docId - The document ID (a broadcaster ID).
+ * The stored `channelName` may be the bare login (what the dashboard writes)
+ * or the in-memory name; either way it is qualified with the key's platform,
+ * so an AltStream document always maps back to an 'as:' name.
+ *
+ * @param {string} docId - The document ID (a broadcaster ID or 'as:' key).
  * @param {{channelName?: string}|null|undefined} [data] - The document's data, if loaded.
- * @returns {string|null} Lowercase login, or null if nothing identifies the channel.
+ * @returns {string|null} Lowercase in-memory channel name, or null if nothing identifies the channel.
  */
 export function channelNameForDocKey(docId, data) {
     if (!isBroadcasterIdKey(docId)) return null;
     const mapped = getChannelNameForBroadcasterId(docId);
     if (mapped) return mapped;
-    const stored = data && typeof data.channelName === 'string' ? normalizeChannelName(data.channelName) : '';
-    return stored || null;
+    const stored = data && typeof data.channelName === 'string' ? stripPlatform(normalizeChannelName(data.channelName)) : '';
+    return stored ? withPlatform(platformOf(docId), stored) : null;
 }

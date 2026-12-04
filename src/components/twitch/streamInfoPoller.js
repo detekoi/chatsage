@@ -3,6 +3,7 @@ import { getChannelInformation, getLiveStreams, getUsersById, getModerators } fr
 import { getContextManager } from '../context/contextManager.js';
 import { getBroadcasterAccessToken } from './broadcasterTokenHelper.js';
 import config from '../../config/index.js';
+import { isTwitch } from '../../lib/platform.js';
 // No need to import helixClient directly here, pass it in
 // No need to import contextManager directly here, pass it in
 
@@ -296,6 +297,19 @@ export { startStreamInfoPolling, stopStreamInfoPolling };
 export async function getCurrentGameInfo(channelName) {
     try {
         const contextManager = getContextManager();
+
+        // Other platforms push stream state in their events (AltStream stream.* events);
+        // there is no API to ask, so the answer is what the context holds.
+        if (!isTwitch(channelName)) {
+            const snapshot = contextManager.getStreamContextSnapshot(channelName);
+            if (!snapshot) return null;
+            const known = (value) => (typeof value === 'string' && value && value !== 'N/A' ? value : 'Unknown');
+            return {
+                gameName: known(snapshot.game),
+                streamTitle: known(snapshot.title),
+                viewerCount: typeof snapshot.viewerCount === 'number' ? snapshot.viewerCount : 0,
+            };
+        }
 
         // Always fetch fresh data from API for on-demand requests (e.g., !game command)
         // The periodic poller will update context every 2 minutes, but explicit requests

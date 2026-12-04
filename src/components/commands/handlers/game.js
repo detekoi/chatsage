@@ -17,6 +17,7 @@ import { removeMarkdownAsterisks, smartTruncate, recordBotExchange } from '../..
 import { applyDeslop, summaryStyleOptions } from '../../../lib/deslop.js';
 import { logConversation } from '../../llm/conversationStorage.js';
 import { sendLocalized } from '../../../lib/localizedMessage.js';
+import { channelSupports, platformDisplayName, platformOf } from '../../../lib/platform.js';
 
 const MAX_IRC_MESSAGE_LENGTH = 450;
 const SUMMARY_TARGET_LENGTH = 420; // Target length for summaries, leaving buffer for IRC limits
@@ -111,6 +112,13 @@ const gameHandler = {
  * @returns {Promise<string|null>} The analysis result, or null on error
  */
 async function handleImageAnalysis(channel, channelName, userName, replyToId, sendToChat = true) {
+    // The screenshot is Twitch's stream thumbnail; other platforms offer none.
+    if (!channelSupports(channelName, 'streamThumbnail')) {
+        const platform = platformDisplayName(platformOf(channelName));
+        await sendLocalized(channel, 'cmd.commandProcessor.NotAvailableOnPlatform', { command: 'game analyze', platform },
+            `!game analyze is not available on ${platform}.`, { replyToId });
+        return null;
+    }
     try {
         // Removed confirmation message to reduce chat verbosity
         // Get the official game info from the API/context FIRST

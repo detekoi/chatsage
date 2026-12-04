@@ -136,6 +136,12 @@ async function main() {
             } catch (error) {
                 logger.error({ err: error }, 'Error setting up EventSub subscriptions (non-fatal, will retry on channel changes)');
             }
+
+            // AltStream events come through the event proxy. Make sure it is subscribed
+            // to every active AltStream channel. Best effort, in the background.
+            import('./components/altstream/proxySubscriptions.js')
+                .then(({ reconcileAltstreamSubscriptions }) => reconcileAltstreamSubscriptions())
+                .catch(err => logger.warn({ err }, 'AltStream proxy reconcile failed (non-fatal)'));
         }
 
         // --- Start Lifecycle Manager ---

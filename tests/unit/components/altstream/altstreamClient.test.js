@@ -1,0 +1,170 @@
+// tests/unit/components/altstream/altstreamClient.test.js
+jest.mock('axios', () => ({ __esModule: true, default: { request: jest.fn() } }));
+jest.mock('../../../../src/lib/logger.js');
+jest.mock('../../../../src/config/index.js', () => ({
+    __esModule: true,
+    default: { altstream: { apiBaseUrl: 'https://altstream.test' } },
+}));
+jest.mock('../../../../src/components/altstream/credentials.js', () => ({
+    getBotCredential: jest.fn(),
+    getAnyBotToken: jest.fn(),
+    invalidateBotCredential: jest.fn(),
+}));
+
+import axios from 'axios';
+import logger from '../../../../src/lib/logger.js';
+import { getAnyBotToken, getBotCredential, invalidateBotCredential } from '../../../../src/components/altstream/credentials.js';
+import {
+    MAX_MESSAGE_LENGTH,
+    REQUEST_TIMEOUT_MS,
+    _resetAltstreamClient,
+    _setSleep,
+    getUser,
+    parseRetryAfter,
+    sendChatMessage,
+    sendShoutout,
+    updateRedemption,
+} from '../../../../src/components/altstream/altstreamClient.js';
+
+const TOKEN = 'as_bot_secret_token_value';
+const sleeps = [];
+
+function allLoggedText() {
+    return JSON.stringify(['debug', 'info', 'warn', 'error'].flatMap(level => logger[level].mock.calls));
+}
+
+beforeEach(() => {
+    _resetAltstreamClient();
+    sleeps.length = 0;
+    _setSleep(async (ms) => { sleeps.push(ms); });
+    getBotCredential.mockResolvedValue({ botToken: TOKEN, botName: 'SageBot' });
+    getAnyBotToken.mockResolvedValue(TOKEN);
+});
+
+describe('sendChatMessage', () => {
+    it('posts to /api/v2/chat with the bot token, the bare login and a reply ID', async () => {
+        axios.request.mockResolvedValue({ status: 201, data: { id: 9001 } });
+        const result = await sendChatMessage('as:parfaitfair', 'hello', { replyToId: '347728344' });
+
+        expect(result).toEqual({ ok: true, status: 201, id: '9001' });
+        const call = axios.request.mock.calls[0][0];
+        expect(call).toMatchObject({
+            method: 'POST',
+            url: 'https://altstream.test/api/v2/chat',
+            data: { channel: 'parfaitfair', message: 'hello', replyToId: '347728344' },
+            timeout: REQUEST_TIMEOUT_MS,
+        });
+        expect(call.headers.Authorization).toBe(`Bearer ${TOKEN}`);
+        expect(getBotCredential).toHaveBeenCalledWith('as:parfaitfair');
+    });
+
+    it('caps a message at 500 characters and omits an empty reply ID', async () => {
+        axios.request.mockResolvedValue({ status: 201, data: {} });
+        await sendChatMessage('as:parfaitfair', 'x'.repeat(700));
+        const body = axios.request.mock.calls[0][0].data;
+        expect(body.message).toHaveLength(MAX_MESSAGE_LENGTH);
+        expect(body).not.toHaveProperty('replyToId');
+    });
+
+    it('does not call AltStream when the channel has no token', async () => {
+        getBotCredential.mockResolvedValue(null);
+        expect(await sendChatMessage('as:parfaitfair', 'hello')).toEqual({ ok: false, reason: 'no_token' });
+        expect(axios.request).not.toHaveBeenCalled();
+    });
+
+    it('forgets a refused token so the next send reads it again', async () => {
+        axios.request.mockResolvedValue({ status: 401, data: {} });
+        const result = await sendChatMessage('as:parfaitfair', 'hello');
+        expect(result).toMatchObject({ ok: false, status: 401 });
+        expect(invalidateBotCredential).toHaveBeenCalledWith('as:parfaitfair');
+    });
+
+    it('waits out a 429 with Retry-After and retries', async () => {
+        axios.request
+            .mockResolvedValueOnce({ status: 429, headers: { 'retry-after': '2' }, data: {} })
+            .mockResolvedValueOnce({ status: 201, data: { id: 'm1' } });
+
+        const result = await sendChatMessage('as:parfaitfair', 'hello');
+
+        expect(result.ok).toBe(true);
+        expect(axios.request).toHaveBeenCalledTimes(2);
+        expect(sleeps.some(ms => ms > 1000 && ms <= 2000)).toBe(true);
+    });
+
+    it('gives up after repeated 429s with a rate_limited error', async () => {
+        axios.request.mockResolvedValue({ status: 429, headers: { 'retry-after': '1' }, data: {} });
+        await expect(sendChatMessage('as:parfaitfair', 'hello')).rejects.toMatchObject({ kind: 'rate_limited', status: 429 });
+        expect(axios.request).toHaveBeenCalledTimes(3);
+    });
+
+    it('reports a network failure as unreachable and never logs the token', async () => {
+        const err = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET', config: { headers: { Authorization: `Bearer ${TOKEN}` } } });
+        axios.request.mockRejectedValue(err);
+        await expect(sendChatMessage('as:parfaitfair', 'hello')).rejects.toMatchObject({ kind: 'unreachable' });
+        expect(allLoggedText()).not.toContain(TOKEN);
+    });
+});
+
+describe('parseRetryAfter', () => {
+    it('reads seconds and HTTP dates, and caps the wait', () => {
+        expect(parseRetryAfter('3')).toBe(3000);
+        expect(parseRetryAfter('600')).toBe(60000);
+        expect(parseRetryAfter(undefined)).toBe(5000);
+        const inTwoSeconds = new Date(Date.now() + 2000).toUTCString();
+        expect(parseRetryAfter(inTwoSeconds)).toBeGreaterThan(0);
+        expect(parseRetryAfter(inTwoSeconds)).toBeLessThanOrEqual(2000);
+    });
+});
+
+describe('getUser', () => {
+    it('returns the user AltStream reports', async () => {
+        axios.request.mockResolvedValue({
+            status: 200,
+            data: { id: 'uuid-1', displayName: 'Bob', channelName: 'Bob', pronouns: 'he/him', roles: {}, currentGame: 'Celeste' },
+        });
+        const user = await getUser('as:bob', { channelName: 'as:parfaitfair' });
+        expect(axios.request.mock.calls[0][0]).toMatchObject({ method: 'GET', url: 'https://altstream.test/api/v2/users/bob' });
+        expect(user).toMatchObject({ id: 'uuid-1', displayName: 'Bob', channelName: 'bob', pronouns: 'he/him', currentGame: 'Celeste' });
+    });
+
+    it('returns null for an unknown login', async () => {
+        axios.request.mockResolvedValue({ status: 404, data: {} });
+        expect(await getUser('nobody')).toBeNull();
+    });
+
+    it('uses any channel token when none is given, and returns null with none at all', async () => {
+        getAnyBotToken.mockResolvedValue(null);
+        expect(await getUser('bob')).toBeNull();
+        expect(axios.request).not.toHaveBeenCalled();
+    });
+});
+
+describe('sendShoutout and updateRedemption', () => {
+    it('sends the native shoutout', async () => {
+        axios.request.mockResolvedValue({ status: 200, data: { success: true } });
+        expect(await sendShoutout('as:parfaitfair', 'RaiderPerson')).toEqual({ success: true, status: 200 });
+        expect(axios.request.mock.calls[0][0]).toMatchObject({
+            method: 'POST',
+            url: 'https://altstream.test/api/shoutout',
+            data: { channel: 'parfaitfair', target: 'raiderperson' },
+        });
+    });
+
+    it('reports a cooldown refusal without throwing', async () => {
+        axios.request.mockResolvedValue({ status: 400, data: { success: false } });
+        expect(await sendShoutout('as:parfaitfair', 'bob')).toEqual({ success: false, status: 400 });
+    });
+
+    it('fulfills or refunds a redemption by its numeric ID', async () => {
+        axios.request.mockResolvedValue({ status: 200, data: {} });
+        expect(await updateRedemption('as:parfaitfair', '42', 'fulfill')).toEqual({ ok: true, status: 200 });
+        expect(axios.request.mock.calls[0][0]).toMatchObject({
+            method: 'PATCH',
+            url: 'https://altstream.test/api/v2/rewards/redemptions',
+            data: { channel: 'parfaitfair', id: 42, action: 'fulfill' },
+        });
+        await updateRedemption('as:parfaitfair', 42, 'refund');
+        expect(axios.request.mock.calls[1][0].data.action).toBe('refund');
+        await expect(updateRedemption('as:parfaitfair', 42, 'cancel')).rejects.toThrow(TypeError);
+    });
+});

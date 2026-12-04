@@ -16,6 +16,7 @@ import { enqueueMessage } from '../../../lib/ircSender.js';
 import { getEmoteImageParts } from '../../../lib/geminiEmoteDescriber.js';
 import { logConversation } from '../../llm/conversationStorage.js';
 import { pronounService } from '../../../lib/pronounService.js';
+import { qualifyFor } from '../../../lib/platform.js';
 import { sendLocalized } from '../../../lib/localizedMessage.js';
 import { getCachedPersona } from '../../context/personaStorage.js';
 
@@ -147,7 +148,7 @@ const askHandler = {
 
         // Fetch user pronouns
         const userLogin = (user?.username || userName).toLowerCase();
-        const grammar = await pronounService.getUserPronouns(userLogin);
+        const grammar = await pronounService.getUserPronouns(qualifyFor(channelName, userLogin));
         const userPronouns = grammar ? { display: grammar.display, grammar } : null;
 
         try {

@@ -7,6 +7,7 @@ import { getFirestore, FieldValue } from '../../lib/firestore.js';
 import logger from '../../lib/logger.js';
 import config from '../../config/index.js';
 import { getChannelInfo } from './channelManager.js';
+import { isTwitch } from '../../lib/platform.js';
 
 const TWITCH_TOKEN_URL = 'https://id.twitch.tv/oauth2/token';
 const USERS_COLLECTION = 'users';
@@ -37,6 +38,9 @@ function _getDb() {
  */
 export async function getBroadcasterAccessToken(channelName) {
     const lowerChannel = channelName.toLowerCase();
+
+    // Twitch OAuth tokens exist only for Twitch channels.
+    if (!isTwitch(lowerChannel)) return null;
 
     // Check cache first
     const cached = tokenCache.get(lowerChannel);

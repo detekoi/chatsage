@@ -7,6 +7,7 @@
 import config from '../../config/index.js';
 import logger from '../../lib/logger.js';
 import { currentLogin, cachedUserId, resolveUserIds } from '../../lib/userIdentity.js';
+import { PLATFORM_TWITCH, isValidLogin, platformOf, stripPlatform, withPlatform } from '../../lib/platform.js';
 import {
     loadChannelMemories,
     addMemory,
@@ -40,6 +41,7 @@ const CACHE_STALE_MS = 10 * 60 * 1000;
  * @property {Set<string>} optedOut User IDs.
  * @property {boolean} enabled
  * @property {number} loadedAt
+ * @property {string} platform The channel's platform; its subjects are logins on that platform.
  */
 
 /** @type {Map<string, ChannelMemoryCache>} */
@@ -82,20 +84,34 @@ export function sanitizeKeys(keys) {
     return [...seen];
 }
 
-/**
- * Cleans a list of logins: lowercase, no '@', deduped.
- * @param {string[]} subjects
- * @returns {string[]}
- */
-export function sanitizeSubjects(subjects) {
-    if (!Array.isArray(subjects)) return [];
-    const seen = new Set();
+// A single character is far more often a stray word than a handle.
+const MIN_SUBJECT_LENGTH = 2;
+
+// Bare login -> platform-qualified login for each valid entry. An entry qualified for a platform
+// ('as:bob') is checked against that platform's login rules; a bare one against `platform`'s.
+function _subjectHandles(subjects, platform = PLATFORM_TWITCH) {
+    const handles = new Map();
+    if (!Array.isArray(subjects)) return handles;
     for (const raw of subjects) {
         if (typeof raw !== 'string') continue;
-        const login = raw.trim().replace(/^@/, '').toLowerCase();
-        if (/^[a-z0-9_]{2,25}$/.test(login)) seen.add(login);
+        const handle = raw.trim().replace(/^@/, '').toLowerCase();
+        const own = platformOf(handle) === PLATFORM_TWITCH ? platform : platformOf(handle);
+        const login = own === PLATFORM_TWITCH ? handle : stripPlatform(handle).replace(/^@/, '');
+        if (login.length < MIN_SUBJECT_LENGTH || !isValidLogin(own, login) || handles.has(login)) continue;
+        handles.set(login, withPlatform(own, login));
     }
-    return [...seen];
+    return handles;
+}
+
+/**
+ * Cleans a list of logins: lowercase, no '@', deduped. Subjects are stored bare, so an
+ * 'as:' qualified entry comes back without its prefix.
+ * @param {string[]} subjects
+ * @param {string} [platform='twitch'] - The platform bare entries are logins on.
+ * @returns {string[]}
+ */
+export function sanitizeSubjects(subjects, platform = PLATFORM_TWITCH) {
+    return [..._subjectHandles(subjects, platform).keys()];
 }
 
 /**
@@ -125,6 +141,7 @@ async function _ensureLoaded(channelName) {
                 optedOut: new Set(optedOutIds),
                 enabled,
                 loadedAt: Date.now(),
+                platform: platformOf(channel),
             };
             channelCaches.set(channel, cache);
             return cache;
@@ -197,7 +214,7 @@ export async function getMemoryStatus(channelName) {
 
 /**
  * @param {string} channelName
- * @param {string} userId Twitch user ID.
+ * @param {string} userId Qualified user ID (Twitch numeric, or 'as:...' on AltStream).
  * @returns {Promise<boolean>}
  */
 export async function isUserOptedOut(channelName, userId) {
@@ -206,27 +223,30 @@ export async function isUserOptedOut(channelName, userId) {
 }
 
 /**
- * Resolves the logins a memory is about to Twitch user IDs. The ID is the subject's identity; the
+ * Resolves the logins a memory is about to user IDs. The ID is the subject's identity; the
  * login is kept only as a name to match in text, since a login can change hands.
- * @param {string[]} logins Logins as written by chat or the LLM ('@Bob', 'bob').
- * @param {Map<string, string>} [knownIds] login -> user ID pairs already in hand (e.g. from the
- *   chat lines being extracted), tried before any lookup.
+ * @param {string[]} logins Logins as written by chat or the LLM ('@Bob', 'bob'). In a channel on
+ *   another platform, qualify them first (qualifyFor(channelName, login)) so they are resolved on
+ *   that platform rather than on Twitch.
+ * @param {Map<string, string>} [knownIds] bare login -> user ID pairs already in hand (e.g. from
+ *   the chat lines being extracted), tried before any lookup.
  * @returns {Promise<{subjects: string[], subjectIds: Object<string, string>}>} `subjectIds` maps
  *   each resolved user ID to the login it had when the memory was written. A login that can't be
- *   resolved stays in `subjects` as a name only.
+ *   resolved stays in `subjects` as a name only. Both hold bare logins.
  */
 export async function resolveSubjects(logins, knownIds = new Map()) {
-    const subjects = sanitizeSubjects(logins);
+    const handles = _subjectHandles(logins);
+    const subjects = [...handles.keys()];
     const subjectIds = {};
     const unknown = [];
-    for (const login of subjects) {
+    for (const [login, qualified] of handles) {
         const id = knownIds.get(login);
         if (id) subjectIds[String(id)] = login;
-        else unknown.push(login);
+        else unknown.push(qualified);
     }
     if (unknown.length > 0) {
         const resolved = await resolveUserIds(unknown);
-        for (const [login, id] of resolved) subjectIds[id] = login;
+        for (const [login, id] of resolved) subjectIds[id] = stripPlatform(login);
     }
     return { subjects, subjectIds };
 }
@@ -237,11 +257,11 @@ function _subjectIdsOf(memory) {
 
 // Names a memory's subjects can be mentioned by: the logins they had when it was written, plus
 // what they're called now. A stored login now owned by someone else no longer counts.
-function _subjectNames(memory) {
+function _subjectNames(memory, platform = PLATFORM_TWITCH) {
     const names = new Set();
     const savedLogins = new Set(Object.values(memory.subjectIds || {}));
     for (const login of memory.subjects || []) {
-        const owner = cachedUserId(login);
+        const owner = cachedUserId(platform === PLATFORM_TWITCH ? login : withPlatform(platform, login));
         const reassigned = savedLogins.has(login) && owner && memory.subjectIds[owner] !== login;
         if (!reassigned) names.add(login);
     }
@@ -261,7 +281,7 @@ function _withoutOptedOut(cache, subjects, subjectIds) {
         else keptIds[id] = login;
     }
     return {
-        subjects: sanitizeSubjects(subjects).filter(login => !droppedNames.has(login)),
+        subjects: sanitizeSubjects(subjects, cache.platform).filter(login => !droppedNames.has(login)),
         subjectIds: keptIds,
     };
 }
@@ -284,7 +304,7 @@ function _scoreMemories(cache, { text, userId, recentText, focusUserIds }) {
             }
         }
         const ids = _subjectIdsOf(memory);
-        const named = [..._subjectNames(memory)].some(name => _containsPhrase(primary, normalizeText(name)));
+        const named = [..._subjectNames(memory, cache.platform)].some(name => _containsPhrase(primary, normalizeText(name)));
         if (named || ids.some(id => focus.has(id))) score += 8;
         const askerOnly = score === 0 && !!asker && ids.includes(asker);
         if (askerOnly) score += 4;

@@ -3,7 +3,6 @@
 // This is the core message processing pipeline for WildcatSage
 
 import logger from '../lib/logger.js';
-import config from '../config/index.js';
 import { processMessage as processCommand } from '../components/commands/commandProcessor.js';
 import { isChannelActive } from '../components/twitch/channelManager.js';
 import { isDevChannel } from '../lib/devChannels.js';
@@ -21,6 +20,7 @@ import {
 } from './messageHandlers.js';
 import { isPrivilegedUser } from '../lib/permissions.js';
 import { noteUser } from '../lib/userIdentity.js';
+import { isBotUser } from '../lib/botIdentity.js';
 
 /**
  * Handle a chat message from any source (EventSub or IRC).
@@ -30,11 +30,8 @@ import { noteUser } from '../lib/userIdentity.js';
  * @param {string} message - The chat message text
  */
 export async function handleChatMessage(channel, tags, message) {
-    const botUsername = config.twitch.username?.toLowerCase?.() || '';
-    const author = (tags.username || '').toLowerCase();
-
     // Skip bot's own messages (add to context only)
-    if (botUsername && author === botUsername) {
+    if (isBotUser(channel, tags.username)) {
         getContextManager().addMessage(channel.substring(1), tags.username, message, tags).catch(err => {
             logger.error({ err, channel: channel.substring(1), user: tags.username }, 'Error adding self message to context');
         });

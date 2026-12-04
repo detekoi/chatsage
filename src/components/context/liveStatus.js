@@ -5,13 +5,18 @@ import { getContextManager } from './contextManager.js';
 
 /**
  * Whether a channel's stream is currently live, based on the context
- * manager's stream state (a real game set and not the 'N/A' placeholder).
+ * manager's stream state. A platform that reports live state explicitly
+ * (streamIsLive true/false) is taken at its word, since a live AltStream
+ * channel can have no game. Otherwise (Twitch) live means a real game is set,
+ * not the 'N/A' placeholder.
  * @param {string} channelName - Channel name (without #).
  * @returns {boolean}
  */
 export function isStreamLive(channelName) {
     const ctx = getContextManager().getContextForLLM(channelName, 'system', 'live-check');
-    return !!(ctx && ctx.streamGame && ctx.streamGame !== 'N/A');
+    if (!ctx) return false;
+    if (typeof ctx.streamIsLive === 'boolean') return ctx.streamIsLive;
+    return !!(ctx.streamGame && ctx.streamGame !== 'N/A');
 }
 
 /**

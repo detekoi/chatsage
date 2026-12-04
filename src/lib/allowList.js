@@ -18,6 +18,14 @@
 // switched back on without re-approval. Gate anything that acts in a channel
 // (webhooks, chat handling) on isChannelActive; gate anything that merely
 // belongs to the channel owner on isChannelAllowed.
+//
+// Names and IDs are platform-qualified (src/lib/platform.js): a Twitch channel
+// is 'foo' / '12345', an AltStream channel is 'as:foo' / 'as:usr_1'. The two
+// never collide in these sets, so the same login on both platforms is two
+// separate channels. The `twitchUserId` parameters below carry the qualified
+// channel ID for either platform; the name predates other platforms.
+
+import { platformOf } from './platform.js';
 
 // Approved channels, indexed by broadcaster ID where one is known and by login
 // name always — legacy documents predate twitchUserId and carry only a name.
@@ -93,14 +101,18 @@ function forgetPreviousName(id, currentName) {
     channelNameToIdMap.delete(previousName);
 }
 
-function register({ name, twitchUserId, isActive }) {
+function register({ name, twitchUserId, channelId, isActive }) {
     // Callers that predate the approved/active split only ever passed active
     // channels, so an absent flag means active.
     const active = isActive !== false;
-    const id = twitchUserId ? String(twitchUserId) : null;
+    const rawId = channelId ?? twitchUserId;
+    const id = rawId ? String(rawId) : null;
     const lower = name ? String(name).trim().toLowerCase() : null;
 
     if (!id && !lower) return;
+    // A name and ID from different platforms is a caller bug. Registering it
+    // would map one platform's name onto the other's data, so it is refused.
+    if (id && lower && platformOf(id) !== platformOf(lower)) return;
 
     if (id) {
         allowedBroadcasterIds.add(id);
@@ -121,7 +133,9 @@ function register({ name, twitchUserId, isActive }) {
  * Bulk-update the caches from Firestore managedChannels data. Pass every
  * document, inactive ones included — they stay approved.
  * Called by channelManager after loading managed channels.
- * @param {Array<{name: string, twitchUserId: string|null, isActive?: boolean}>} channels
+ * @param {Array<{name: string, twitchUserId?: string|null, channelId?: string|null, isActive?: boolean}>} channels
+ *   `name` is the in-memory channel name; `channelId` (or, for Twitch, `twitchUserId`)
+ *   is the qualified channel ID. `channelId` wins when both are given.
  */
 export function updateAllowedChannels(channels) {
     allowedBroadcasterIds.clear();
@@ -219,11 +233,15 @@ export function getBroadcasterIdForChannel(channelName) {
 /**
  * Every channel the bot is switched on for that has a known broadcaster ID.
  * Legacy name-only documents are left out: channel-scoped state is keyed by ID.
- * @returns {Array<{broadcasterId: string, channelName: string}>}
+ * @param {object} [options]
+ * @param {string} [options.platform] - Only channels on this platform. All platforms when omitted.
+ * @returns {Array<{broadcasterId: string, channelName: string}>} `broadcasterId` is the
+ *   qualified channel ID ('as:...' for AltStream).
  */
-export function getActiveChannels() {
+export function getActiveChannels({ platform } = {}) {
     const channels = [];
     for (const id of activeBroadcasterIds) {
+        if (platform && platformOf(id) !== platform) continue;
         const channelName = channelIdToNameMap.get(id);
         if (channelName) channels.push({ broadcasterId: id, channelName });
     }

@@ -16,6 +16,18 @@ if (fs.existsSync(envPath)) {
 /**
  * Loads, validates, and exports application configuration.
  */
+/**
+ * Reads a secret given as an env var that holds either a path to a mounted
+ * secret file (Cloud Run) or the value itself (local development).
+ * @param {string|undefined} source
+ * @returns {string|null}
+ */
+function readSecretSource(source) {
+    if (!source) return null;
+    const value = fs.existsSync(source) ? fs.readFileSync(source, 'utf8').trim() : source.trim();
+    return value || null;
+}
+
 function loadConfig() {
     const provider = (process.env.LLM_PROVIDER || 'gemini').toLowerCase();
 
@@ -117,6 +129,16 @@ function loadConfig() {
             invokerServiceAccount: process.env.CLOUD_TASKS_INVOKER_SA || null,
         },
 
+        // AltStream (second chat platform). Every key is optional: with no
+        // webhookSecret the /altstream/event route answers 503, and with no
+        // proxyUrl/proxyAdminSecret the subscription reconcile is skipped.
+        altstream: {
+            apiBaseUrl: (process.env.ALTSTREAM_API_BASE || process.env.ALTSTREAM_API_BASE_URL || 'https://altstream.online').replace(/\/+$/, ''),
+            webhookSecret: null, // set below from ALTSTREAM_WEBHOOK_SECRET
+            proxyUrl: process.env.ALTSTREAM_PROXY_URL ? process.env.ALTSTREAM_PROXY_URL.replace(/\/+$/, '') : null,
+            proxyAdminSecret: null, // set below from ALTSTREAM_PROXY_ADMIN_SECRET
+        },
+
         // Long-term channel memory (lore, in-jokes, regulars). Kill switch only.
         memory: {
             enabled: process.env.MEMORY_ENABLED !== 'false',
@@ -145,6 +167,11 @@ function loadConfig() {
         // For local dev, the env var holds the secret value directly.
         config.twitch.eventSubSecret = eventSubSecretSource;
     }
+
+    // Same pattern for the AltStream secrets: a mounted file path in Cloud Run,
+    // the value itself locally. Unset stays null.
+    config.altstream.webhookSecret = readSecretSource(process.env.ALTSTREAM_WEBHOOK_SECRET);
+    config.altstream.proxyAdminSecret = readSecretSource(process.env.ALTSTREAM_PROXY_ADMIN_SECRET);
 
 
     return config;
