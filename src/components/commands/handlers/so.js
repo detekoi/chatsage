@@ -12,7 +12,7 @@ import { pronounService } from '../../../lib/pronounService.js';
 import { sendLocalized } from '../../../lib/localizedMessage.js';
 import { PLATFORM_ALTSTREAM, PLATFORM_TWITCH, channelUrl, isValidLogin, platformDisplayName, platformOf, stripPlatform } from '../../../lib/platform.js';
 import { buildGrammar, parsePronounText } from '../../../lib/pronounService.js';
-import { getUser as getAltstreamUser, sendShoutout as sendAltstreamShoutout } from '../../altstream/altstreamClient.js';
+import { getChannel as getAltstreamChannel, getUser as getAltstreamUser, sendShoutout as sendAltstreamShoutout } from '../../altstream/altstreamClient.js';
 
 const TRAILING_PUNCTUATION_REGEX = /[.,!?;:'"]+$/;
 // Matches http(s)://..., www...., or bare domain/path links such as twitch.tv/someone,
@@ -178,7 +178,8 @@ function _altstreamGameName(currentGame) {
 
 /**
  * The AltStream version of _shoutOut. AltStream reports the streamer's name,
- * pronouns and current game, and has its own native shoutout (POST /api/shoutout),
+ * pronouns and current game, and its public channel profile adds the bio, title,
+ * tags and live state. It has its own native shoutout (POST /api/shoutout),
  * which the dashboard's native-shoutout switch (twitchShoutout) turns on and off.
  * @param {string} channelName - 'as:<login>' (without #).
  * @param {{channelName: string, displayName: string, pronouns: string|null, currentGame: any}} target
@@ -198,24 +199,30 @@ async function _shoutOutAltstream(channelName, target, logger, requestedBy) {
         ? sendAltstreamShoutout(channelName, target.channelName).catch(err => ({ success: false, reason: err?.kind || 'error' }))
         : Promise.resolve(null);
 
-    const game = _altstreamGameName(target.currentGame);
+    // The channel profile only adds facts. Without it the shoutout uses the user lookup alone.
+    const profile = await getAltstreamChannel(target.channelName, { channelName }).catch(() => null);
+    const game = _altstreamGameName(target.currentGame) || profile?.game || '';
     const { pronounId, altPronounId } = parsePronounText(target.pronouns);
     const facts = {
         displayName: targetDisplayName,
-        // AltStream does not say whether the streamer is live.
-        isLive: null,
+        // Null when the channel profile is missing: the prompt then leaves out the live state.
+        isLive: profile?.isLive ?? null,
         game,
-        title: '',
-        tags: [],
-        bio: '',
+        title: profile?.title || '',
+        tags: profile?.tags || [],
+        bio: profile?.bio || '',
         pronouns: buildGrammar(pronounId, altPronounId),
         language: getContextManager()?.getBotLanguage?.(channelName) || null,
         platformName: platformDisplayName(PLATFORM_ALTSTREAM),
     };
-    const aiLine = aiMessage && game ? await _writeAiLine(channelName, facts, logger) : null;
+    // With no game, title, tags or bio the AI has nothing true to say and starts inventing praise
+    const hasFacts = !!(facts.game || facts.title || facts.tags.length || facts.bio);
+    const aiLine = aiMessage && hasFacts ? await _writeAiLine(channelName, facts, logger) : null;
 
     if (aiLine) {
         await sendBotResponse(channel, `${aiLine} ${url}`, { skipTranslation: !!facts.language });
+    } else if (facts.isLive === true && game) {
+        await sendLocalized(channel, 'cmd.so.LiveNow', { targetDisplayName, game, url }, `Go show ${targetDisplayName} some love! They're live right now playing ${game}: ${url}`);
     } else if (game) {
         await sendLocalized(channel, 'cmd.so.LastPlaying', { targetDisplayName, game, url }, `Go check out ${targetDisplayName}! They were last playing ${game}: ${url}`);
     } else {

@@ -12,6 +12,7 @@ jest.mock('../../../../../src/components/twitch/helixClient.js', () => ({
 jest.mock('../../../../../src/components/twitch/chatClient.js', () => ({ sendShoutout: jest.fn() }));
 jest.mock('../../../../../src/components/altstream/altstreamClient.js', () => ({
     getUser: jest.fn(),
+    getChannel: jest.fn(),
     sendShoutout: jest.fn(),
 }));
 jest.mock('../../../../../src/components/context/commandStateManager.js', () => ({
@@ -32,7 +33,7 @@ import { enqueueMessage } from '../../../../../src/lib/ircSender.js';
 import { getContextManager } from '../../../../../src/components/context/contextManager.js';
 import { getUsersByLogin } from '../../../../../src/components/twitch/helixClient.js';
 import { sendShoutout as sendTwitchShoutout } from '../../../../../src/components/twitch/chatClient.js';
-import { getUser, sendShoutout } from '../../../../../src/components/altstream/altstreamClient.js';
+import { getChannel, getUser, sendShoutout } from '../../../../../src/components/altstream/altstreamClient.js';
 import { getCommandOptions, isCommandDisabled } from '../../../../../src/components/context/commandStateManager.js';
 import { generateLiteContent } from '../../../../../src/components/llm/llmClient.js';
 import { sendBotResponse } from '../../../../../src/components/llm/botResponseHandler.js';
@@ -57,6 +58,7 @@ beforeEach(() => {
     getCommandOptions.mockReturnValue({});
     isCommandDisabled.mockReturnValue(false);
     getUser.mockResolvedValue(TARGET);
+    getChannel.mockResolvedValue(null);
     sendShoutout.mockResolvedValue({ success: true, status: 200 });
     generateLiteContent.mockResolvedValue('Bob is climbing Celeste. Go cheer him on!');
 });
@@ -77,6 +79,68 @@ describe('!so on AltStream', () => {
         expect(prompt).toContain('Pronouns: he/him/his');
         expect(prompt).not.toContain('Live right now');
         expect(prompt).not.toContain('Twitch');
+    });
+
+    it('puts the bio, title, tags and live state from the channel profile in the prompt', async () => {
+        getChannel.mockResolvedValue({ bio: 'Speedruns and cozy chats.', isLive: true, title: 'Any% attempts', game: '', tags: ['speedrun', 'cozy'] });
+        await soHandler.execute(context());
+
+        expect(getChannel).toHaveBeenCalledWith('bob', { channelName: 'as:parfaitfair' });
+        const prompt = generateLiteContent.mock.calls[0][0];
+        expect(prompt).toContain('Channel bio: Speedruns and cozy chats.');
+        expect(prompt).toContain('Stream title: Any% attempts');
+        expect(prompt).toContain('Channel tags: speedrun, cozy');
+        expect(prompt).toContain('Live right now: yes');
+        expect(prompt).toContain('Playing now: Celeste');
+        expect(prompt).not.toContain('Twitch');
+    });
+
+    it('writes the AI line from a bio alone and takes the game from the profile when the user lookup has none', async () => {
+        getUser.mockResolvedValue({ ...TARGET, currentGame: null });
+        getChannel.mockResolvedValue({ bio: 'Gay mountain lion', isLive: false, title: '', game: 'Hades', tags: [] });
+        await soHandler.execute(context());
+
+        const prompt = generateLiteContent.mock.calls[0][0];
+        expect(prompt).toContain('Channel bio: Gay mountain lion');
+        expect(prompt).toContain('Live right now: no');
+        expect(prompt).toContain('Last played: Hades');
+        expect(sendBotResponse).toHaveBeenCalled();
+
+        generateLiteContent.mockClear();
+        getChannel.mockResolvedValue({ bio: 'Gay mountain lion', isLive: null, title: '', game: '', tags: [] });
+        await soHandler.execute(context());
+        expect(generateLiteContent.mock.calls[0][0]).not.toContain('Live right now');
+    });
+
+    it('uses the fixed line when the profile has no bio, title, tags or game', async () => {
+        getUser.mockResolvedValue({ ...TARGET, currentGame: null });
+        getChannel.mockResolvedValue({ bio: '', isLive: false, title: '', game: '', tags: [] });
+        await soHandler.execute(context());
+        expect(generateLiteContent).not.toHaveBeenCalled();
+        expect(enqueueMessage).toHaveBeenCalledWith('#as:parfaitfair', 'Go check out Bob: https://altstream.online/bob');
+    });
+
+    it('uses the live fixed line when the AI line fails and the streamer is live', async () => {
+        generateLiteContent.mockResolvedValue('');
+        getChannel.mockResolvedValue({ bio: '', isLive: true, title: '', game: '', tags: [] });
+        await soHandler.execute(context());
+        expect(enqueueMessage).toHaveBeenCalledWith('#as:parfaitfair', "Go show Bob some love! They're live right now playing Celeste: https://altstream.online/bob");
+    });
+
+    it('behaves as before when the channel profile is unavailable', async () => {
+        getChannel.mockResolvedValue(null);
+        await soHandler.execute(context());
+        const prompt = generateLiteContent.mock.calls[0][0];
+        expect(prompt).toContain('Game: Celeste');
+        expect(prompt).not.toContain('Channel bio');
+        expect(prompt).not.toContain('Stream title');
+        expect(prompt).not.toContain('Live right now');
+
+        generateLiteContent.mockClear();
+        getUser.mockResolvedValue({ ...TARGET, currentGame: null });
+        await soHandler.execute(context());
+        expect(generateLiteContent).not.toHaveBeenCalled();
+        expect(enqueueMessage).toHaveBeenCalledWith('#as:parfaitfair', 'Go check out Bob: https://altstream.online/bob');
     });
 
     it('accepts an AltStream login longer than Twitch allows', async () => {
@@ -114,6 +178,14 @@ describe('AltStream raid shoutout', () => {
         getCommandOptions.mockReturnValue({ raidShoutout: true });
         expect(await shoutOutAltstreamRaider('as:parfaitfair', 'bob', logger)).toBe(true);
         expect(sendShoutout).toHaveBeenCalledWith('as:parfaitfair', 'bob');
+    });
+
+    it('gives the raider\'s bio to the prompt facts', async () => {
+        getCommandOptions.mockReturnValue({ raidShoutout: true });
+        getChannel.mockResolvedValue({ bio: 'Speedruns and cozy chats.', isLive: true, title: '', game: '', tags: [] });
+        expect(await shoutOutAltstreamRaider('as:parfaitfair', 'bob', logger)).toBe(true);
+        expect(getChannel).toHaveBeenCalledWith('bob', { channelName: 'as:parfaitfair' });
+        expect(generateLiteContent.mock.calls[0][0]).toContain('Channel bio: Speedruns and cozy chats.');
     });
 
     it('does nothing when raidShoutout is off, !so is disabled, or the raider is the channel', async () => {

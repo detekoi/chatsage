@@ -8,6 +8,9 @@
 //
 // Tokens go into the Authorization header and nowhere else. Errors are logged by
 // status and code only: an axios error object carries the request headers.
+//
+// Endpoints used: POST /api/v2/chat, GET /api/v2/users/{login}, POST /api/shoutout,
+// PATCH /api/v2/rewards/redemptions, and the public GET /api/v1/channels/{login}.
 
 import axios from 'axios';
 import config from '../../config/index.js';
@@ -105,7 +108,12 @@ async function _request({ method, path, token, data, params, label }) {
             response = await axios.request({
                 method,
                 url: `${_baseUrl()}${path}`,
-                headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+                // A public endpoint passes no token and sends no Authorization header.
+                headers: {
+                    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                },
                 data,
                 params,
                 timeout: REQUEST_TIMEOUT_MS,
@@ -200,6 +208,62 @@ export async function getUser(login, { channelName = null } = {}) {
         currentGame: data.currentGame ?? null,
         roles: data.roles && typeof data.roles === 'object' ? data.roles : null,
     };
+}
+
+/**
+ * The game name from AltStream's stream data: a string or an object with a name.
+ * @param {unknown} game
+ * @returns {string}
+ */
+function _gameName(game) {
+    if (typeof game === 'string') return game.trim();
+    if (game && typeof game === 'object') {
+        const name = game.name ?? game.title ?? game.displayName;
+        return typeof name === 'string' ? name.trim() : '';
+    }
+    return '';
+}
+
+/**
+ * Reads the public channel profile and stream status. The endpoint needs no token,
+ * so the call sends none and works for a channel that has no bot token.
+ * @param {string} login - Bare login. An 'as:' prefix is removed.
+ * @param {object} [options]
+ * @param {string} [options.channelName] - The channel that asks, for the log only.
+ * @returns {Promise<{bio: string, isLive: boolean|null, title: string, game: string, tags: string[]}|null>}
+ *   Null when AltStream does not know the channel or the call fails.
+ */
+export async function getChannel(login, { channelName = null } = {}) {
+    const bare = stripPlatform(String(login || '')).toLowerCase();
+    if (!bare) return null;
+    try {
+        const { status, data } = await _request({ method: 'GET', path: `/api/v1/channels/${encodeURIComponent(bare)}`, label: 'channel' });
+        if (status === 404) return null;
+        // The documented body wraps the channel in `data`. Accept a bare channel too.
+        const channel = data?.data && typeof data.data === 'object' ? data.data : data;
+        if (status < 200 || status >= 300 || !channel || typeof channel !== 'object') {
+            logger.warn({ channel: channelName, login: bare, status }, '[AltStream] Channel lookup failed');
+            return null;
+        }
+        const stream = channel.stream && typeof channel.stream === 'object' ? channel.stream : {};
+        const tags = Array.isArray(stream.tags) ? stream.tags : [];
+        const text = (value) => (typeof value === 'string' ? value.trim() : '');
+        const live = typeof stream.isLive === 'boolean' ? stream.isLive : null;
+        return {
+            bio: text(channel.bio),
+            isLive: live,
+            // An offline channel that never streamed reports a placeholder title ("Live Broadcast").
+            title: live === false && !stream.startedAt ? '' : text(stream.title),
+            game: _gameName(stream.game),
+            tags: tags
+                .map(tag => (typeof tag === 'string' ? tag : (tag?.name ?? tag?.title ?? tag?.label)))
+                .map(text)
+                .filter(Boolean),
+        };
+    } catch (err) {
+        logger.warn({ channel: channelName, login: bare, kind: err?.kind || null }, '[AltStream] Channel lookup failed');
+        return null;
+    }
 }
 
 /**

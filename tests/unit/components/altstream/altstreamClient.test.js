@@ -19,6 +19,7 @@ import {
     REQUEST_TIMEOUT_MS,
     _resetAltstreamClient,
     _setSleep,
+    getChannel,
     getUser,
     parseRetryAfter,
     sendChatMessage,
@@ -154,6 +155,67 @@ describe('getUser', () => {
         expect(await getUser('bob', { channelName: 'as:notoken' })).toBeNull();
         expect(invalidateBotCredential).toHaveBeenCalledWith('as:otherchannel');
         expect(invalidateBotCredential).not.toHaveBeenCalledWith('as:notoken');
+    });
+});
+
+describe('getChannel', () => {
+    it('reads the public channel profile with no token and no Authorization header', async () => {
+        axios.request.mockResolvedValue({
+            status: 200,
+            data: {
+                data: {
+                    username: 'bob',
+                    bio: '  Speedruns and cozy chats.  ',
+                    stream: {
+                        isLive: true,
+                        title: ' Any% attempts ',
+                        startedAt: '2026-12-03T20:00:00.000Z',
+                        game: { id: 3, name: 'Celeste', slug: 'celeste' },
+                        tags: ['speedrun', { name: 'cozy' }, '', 7],
+                    },
+                },
+            },
+        });
+        const channel = await getChannel('as:Bob', { channelName: 'as:parfaitfair' });
+
+        const call = axios.request.mock.calls[0][0];
+        expect(call).toMatchObject({ method: 'GET', url: 'https://altstream.test/api/v1/channels/bob' });
+        expect(call.headers).not.toHaveProperty('Authorization');
+        expect(getBotCredential).not.toHaveBeenCalled();
+        expect(getAnyBotCredential).not.toHaveBeenCalled();
+        expect(channel).toEqual({ bio: 'Speedruns and cozy chats.', isLive: true, title: 'Any% attempts', game: 'Celeste', tags: ['speedrun', 'cozy'] });
+    });
+
+    it('handles an offline channel with a null stream, a string game and no data envelope', async () => {
+        axios.request.mockResolvedValue({ status: 200, data: { username: 'bob', bio: 'Gay mountain lion', stream: null } });
+        expect(await getChannel('bob')).toEqual({ bio: 'Gay mountain lion', isLive: null, title: '', game: '', tags: [] });
+
+        axios.request.mockResolvedValue({ status: 200, data: { data: { bio: '', stream: { isLive: false, startedAt: '2026-12-01T00:00:00.000Z', title: 'Last night', game: 'Hades', tags: [] } } } });
+        expect(await getChannel('bob')).toEqual({ bio: '', isLive: false, title: 'Last night', game: 'Hades', tags: [] });
+    });
+
+    it('drops the placeholder title of a channel that has never streamed', async () => {
+        axios.request.mockResolvedValue({
+            status: 200,
+            data: { data: { bio: 'Gay mountain lion', stream: { isLive: false, title: 'Live Broadcast', startedAt: null, game: null, tags: [] } } },
+        });
+        expect(await getChannel('parfaitfair')).toEqual({ bio: 'Gay mountain lion', isLive: false, title: '', game: '', tags: [] });
+    });
+
+    it('returns null for an unknown channel, an error status, an empty login or an unreachable AltStream', async () => {
+        axios.request.mockResolvedValue({ status: 404, data: { error: 'not found' } });
+        expect(await getChannel('nobody')).toBeNull();
+
+        axios.request.mockResolvedValue({ status: 500, data: {} });
+        expect(await getChannel('bob')).toBeNull();
+
+        axios.request.mockRejectedValue(Object.assign(new Error('boom'), { code: 'ECONNRESET' }));
+        expect(await getChannel('bob')).toBeNull();
+
+        axios.request.mockClear();
+        expect(await getChannel('as:')).toBeNull();
+        expect(axios.request).not.toHaveBeenCalled();
+        expect(allLoggedText()).not.toContain(TOKEN);
     });
 });
 
