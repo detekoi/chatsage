@@ -6,7 +6,9 @@
  * Approves an AltStream channel for ChatSage. The dashboard checks
  * altstreamApprovals/{login} when the channel's owner signs in for the first
  * time; the document existing is the approval. That first sign-in creates
- * managedChannels/as:<id>, after which the approval is no longer read.
+ * managedChannels/as:<id> and deletes the approval. To remove a channel that
+ * signed in, delete its managedChannels document. --list shows only the
+ * approvals that are not used yet.
  *
  * Usage:
  *   node scripts/approve-altstream-channel.js <login>            Approve a channel
