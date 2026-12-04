@@ -213,6 +213,13 @@ export default {
             "GeoGameGeoRegion": "Гео-игра: !geo [регион] [раунды] (реальный мир), !geo game [название] [раунды] (игра), !geo stop (модеры/создатель), !geo config <параметры...> (модеры), !geo resetconfig (модеры), !geo leaderboard, !geo clearleaderboard (модеры), !geo report <причина...>, !geo help",
             "UnknownCommandFormatOr": "Неизвестный формат команды или лишние аргументы. Используйте !geo help."
         },
+        "deslop": {
+            "TurnedOn": "De-Slop включён. Буду убирать AI-воду из своих сообщений. Выключить: !deslop off.",
+            "TurnedOff": "De-Slop выключен. Включить обратно: !deslop on.",
+            "StatusOn": "De-Slop включён. Модераторы могут выключить его командой !deslop off.",
+            "StatusOff": "De-Slop выключен. Модераторы могут включить его командой !deslop on.",
+            "SorrySomethingWentWrong": "Извини, не удалось изменить настройку. Попробуй позже."
+        },
         "help": {
             "CommandList": "Список моих команд можно найти здесь: {url}"
         },
@@ -327,7 +334,8 @@ export default {
             "UserNotFound": "Пользователь \"{targetUsername}\" не найден."
         },
         "commandProcessor": {
-            "OopsSomethingWentWrong": "Упс! Что-то пошло не так при выполнении команды !{command}."
+            "OopsSomethingWentWrong": "Упс! Что-то пошло не так при выполнении команды !{command}.",
+            "NotAvailableOnPlatform": "!{command} недоступна на {platform}."
         },
         "messageHandlers": {
             "OkayStoppedTranslationsGlobally": "Окей, переводы отключены глобально для {count} пользователей.",
@@ -347,13 +355,6 @@ export default {
             "GamesInvalid": "Укажите одну или несколько игр из списка: {options}. Пример: !timedgames games trivia,riddle",
             "GamesSet": "Игры по таймеру теперь чередуют: {games}.",
             "SaveFailed": "Не удалось сохранить настройки игр по таймеру. Попробуйте еще раз."
-        },
-        "deslop": {
-            "TurnedOn": "De-Slop включён. Буду убирать AI-воду из своих сообщений. Выключить: !deslop off.",
-            "TurnedOff": "De-Slop выключен. Включить обратно: !deslop on.",
-            "StatusOn": "De-Slop включён. Модераторы могут выключить его командой !deslop off.",
-            "StatusOff": "De-Slop выключен. Модераторы могут включить его командой !deslop on.",
-            "SorrySomethingWentWrong": "Извини, не удалось изменить настройку. Попробуй позже."
         }
     },
     "result": {
@@ -513,5 +514,8 @@ export default {
         "timedgames": {
             "Help": "Использование: !timedgames [on|off] | !timedgames interval <минуты> | !timedgames games trivia,geo,riddle"
         }
+    },
+    "autoChat": {
+        "FirstChatterWelcome": "Добро пожаловать в чат, @{displayName}! Рады, что ты с нами."
     }
 };

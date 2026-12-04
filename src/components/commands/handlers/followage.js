@@ -5,6 +5,7 @@ import { getContextManager } from '../../context/contextManager.js';
 import { formatFollowAge } from '../../customCommands/variableParser.js';
 import config from '../../../config/index.js';
 import { sendLocalized } from '../../../lib/localizedMessage.js';
+import { channelSupports, platformDisplayName, platformOf } from '../../../lib/platform.js';
 
 /**
  * Handler for the !followage command.
@@ -16,6 +17,14 @@ import { sendLocalized } from '../../../lib/localizedMessage.js';
 async function execute(context) {
     const { channel, user, args, logger } = context;
     const channelName = channel.substring(1); // Remove '#'
+    // Follow dates come from Helix; other platforms have no follow data.
+    if (!channelSupports(channelName, 'followage')) {
+        const platform = platformDisplayName(platformOf(channelName));
+        logger.debug({ channel: channelName, platform }, '[FollowageCommand] Not supported on this platform');
+        await sendLocalized(channel, 'cmd.commandProcessor.NotAvailableOnPlatform', { command: 'followage', platform },
+            `!followage is not available on ${platform}.`);
+        return;
+    }
     const displayName = user['display-name'] || user.username;
 
     // Determine which user to check

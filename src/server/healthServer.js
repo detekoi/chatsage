@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import logger from '../lib/logger.js';
 import config from '../config/index.js';
 import { eventSubHandler } from '../components/twitch/eventsub.js';
+import { altstreamEventHandler } from '../components/altstream/webhook.js';
 import { getSecretManagerStatus, getSecretValue } from '../lib/secretManager.js';
 import { verifyTaskRequest } from '../lib/cloudTasks.js';
 import { handleAdNotificationTask } from '../components/twitch/adSchedulePoller.js';
@@ -233,6 +234,21 @@ export async function createHealthServer({ port, isDev, getIsFullyInitialized })
                     });
                 }
             });
+            return;
+        }
+
+        // AltStream events, pushed and signed by the event proxy. The handler
+        // verifies the signature over the raw bytes, so they are passed as received.
+        if (req.method === 'POST' && req.url === '/altstream/event') {
+            readBody(req, 2 * 1024 * 1024)
+                .then(rawBody => altstreamEventHandler(req, res, rawBody))
+                .catch(err => {
+                    logger.error({ err }, 'Unhandled error in altstreamEventHandler');
+                    if (!res.headersSent) {
+                        res.writeHead(err?.message === 'Payload too large' ? 413 : 500, { 'Content-Type': 'text/plain' });
+                        res.end('Error');
+                    }
+                });
             return;
         }
 

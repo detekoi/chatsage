@@ -345,6 +345,12 @@ describe('De-Slop style rules', () => {
 });
 
 describe('buildContextPrompt', () => {
+    it('writes the bare login of an AltStream channel', () => {
+        const prompt = buildContextPrompt({ channelName: 'as:parfaitfair' });
+        expect(prompt).toContain('Channel: parfaitfair');
+        expect(prompt).not.toContain('as:parfaitfair');
+    });
+
     it('should build context prompt from complete context object', () => {
         const context = {
             channelName: 'testchannel',

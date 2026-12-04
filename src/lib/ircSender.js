@@ -4,11 +4,21 @@ import { translateText, SAME_LANGUAGE } from './translationUtils.js';
 import { getContextManager } from '../components/context/contextManager.js';
 import { summarizeText } from '../components/llm/llmClient.js';
 import { scrubSlop, summaryStyleOptions } from './deslop.js';
+import { PLATFORM_ALTSTREAM, PLATFORM_TWITCH, channelSupports, platformOf } from './platform.js';
+import { sendChatMessage as altstreamSendMessage } from '../components/altstream/altstreamClient.js';
 
 // --- Module State ---
+// Twitch queue. AltStream has its own queue below, so a slow or rate-limited
+// AltStream API never holds up Twitch messages, and the other way round.
 const messageQueue = [];
 let isSending = false;
 let queueIntervalId = null;
+
+const altstreamQueue = [];
+let isSendingAltstream = false;
+// AltStream allows 60 requests a minute per IP for everything the bot does, so
+// chat sends are spaced to leave room for lookups, shoutouts and redemptions.
+const ALTSTREAM_SEND_INTERVAL_MS = 1100;
 
 // Minimum delay between sending messages (in milliseconds)
 const SEND_INTERVAL_MS = 300; // Helix API has higher rate limits than IRC
@@ -135,6 +145,12 @@ async function _processMessageQueue() {
     while (messageQueue.length > 0) {
         const item = messageQueue.shift();
         const { channel, text, replyToId, type, color } = item;
+        // The Helix senders below only reach Twitch channels; _queueItem routes the rest.
+        const platform = platformOf(channel);
+        if (platform !== PLATFORM_TWITCH) {
+            logger.warn({ channel, platform, type }, 'Non-Twitch item on the Twitch queue; dropping it');
+            continue;
+        }
         logger.debug(`_processMessageQueue: processing ${type} - channel=${channel}, textLength=${text.length}`);
         logger.debug(`Sending queued ${type} to ${channel}: "${text.substring(0, 30)}..." (replyTo: ${replyToId || 'none'})`);
         try {
@@ -172,6 +188,54 @@ async function _processMessageQueue() {
     isSending = false; // Always reset the flag when queue is empty
 }
 
+
+/**
+ * Processes the AltStream queue. The AltStream API has no announcements, so every
+ * item goes out as a chat message. altstreamClient waits out a 429 itself; this
+ * queue only stalls AltStream sends while it does.
+ */
+async function _processAltstreamQueue() {
+    if (isSendingAltstream || altstreamQueue.length === 0) return;
+    isSendingAltstream = true;
+    try {
+        while (altstreamQueue.length > 0) {
+            const { channel, text, replyToId, type } = altstreamQueue.shift();
+            try {
+                const result = await altstreamSendMessage(channel.substring(1), text, { replyToId });
+                if (result.ok) {
+                    logger.debug({ channel, type }, 'AltStream message sent');
+                } else {
+                    logger.warn({ channel, type, status: result.status ?? null, reason: result.reason ?? null }, 'AltStream message was not sent');
+                }
+            } catch (error) {
+                logger.error({ channel, type, kind: error?.kind ?? null, status: error?.status ?? null }, 'Failed to send queued item to AltStream.');
+            }
+            await sleep(ALTSTREAM_SEND_INTERVAL_MS);
+        }
+    } finally {
+        isSendingAltstream = false;
+    }
+}
+
+/**
+ * Puts an item on its platform's queue and starts that queue.
+ * @param {{channel: string, text: string, replyToId: string|null, type: string, color?: string}} item
+ * @returns {number} The queue's length after adding the item.
+ */
+function _queueItem(item) {
+    if (platformOf(item.channel) === PLATFORM_ALTSTREAM) {
+        altstreamQueue.push(item);
+        if (!isSendingAltstream) {
+            _processAltstreamQueue().catch(err => logger.error({ err }, 'Error in _processAltstreamQueue trigger'));
+        }
+        return altstreamQueue.length;
+    }
+    messageQueue.push(item);
+    if (!isSending) {
+        _processMessageQueue().catch(err => logger.error({ err }, "Error in _processMessageQueue trigger"));
+    }
+    return messageQueue.length;
+}
 
 // --- Public API ---
 
@@ -327,13 +391,8 @@ async function enqueueMessage(channel, text, options = {}) {
 
     const finalText = await _preprocessText(channel, text, skipTranslation, skipLengthProcessing, 'Message');
 
-    messageQueue.push({ channel, text: finalText, replyToId, type: 'message' });
-    logger.info(`[IRC Sender] Message queued for ${channel}: ${finalText.length} chars. Queue size: ${messageQueue.length}`);
-
-    // Trigger processing if not already running
-    if (!isSending) {
-        _processMessageQueue().catch(err => logger.error({ err }, "Error in _processMessageQueue trigger"));
-    }
+    const queueSize = _queueItem({ channel, text: finalText, replyToId, type: 'message' });
+    logger.info(`[IRC Sender] Message queued for ${channel}: ${finalText.length} chars. Queue size: ${queueSize}`);
 }
 
 /**
@@ -346,6 +405,7 @@ function clearMessageQueue() {
         queueIntervalId = null;
     }
     messageQueue.length = 0;
+    altstreamQueue.length = 0;
 }
 
 /**
@@ -359,15 +419,16 @@ async function waitForQueueEmpty() {
 
     logger.debug(`waitForQueueEmpty: isSending=${isSending}, queueLength=${messageQueue.length}`);
 
-    while (isSending && totalWaitTime < maxWaitTime) {
+    while ((isSending || isSendingAltstream) && totalWaitTime < maxWaitTime) {
         await sleep(checkInterval);
         totalWaitTime += checkInterval;
         logger.debug(`waitForQueueEmpty: waiting... isSending=${isSending}, queueLength=${messageQueue.length}, totalWait=${totalWaitTime}`);
     }
 
-    if (isSending) {
+    if (isSending || isSendingAltstream) {
         logger.warn(`Queue processing did not complete within ${maxWaitTime}ms, forcing completion`);
         isSending = false; // Force reset for tests
+        isSendingAltstream = false;
     } else {
         logger.debug('Queue processing completed');
     }
@@ -395,13 +456,11 @@ async function enqueueAnnouncement(channel, text, color = 'primary', options = {
 
     const finalText = await _preprocessText(channel, text, skipTranslation, skipLengthProcessing, 'Announcement');
 
-    messageQueue.push({ channel, text: finalText, replyToId: null, type: 'announcement', color });
-    logger.info(`[IRC Sender] Announcement queued for ${channel}: ${finalText.length} chars, color=${color}. Queue size: ${messageQueue.length}`);
-
-    // Trigger processing if not already running
-    if (!isSending) {
-        _processMessageQueue().catch(err => logger.error({ err }, "Error in _processMessageQueue trigger"));
-    }
+    // A platform without announcements gets the same text as a normal message, which is what a
+    // failed announcement falls back to anyway.
+    const type = channelSupports(channel, 'announcements') ? 'announcement' : 'message';
+    const queueSize = _queueItem({ channel, text: finalText, replyToId: null, type, color });
+    logger.info(`[IRC Sender] Announcement queued for ${channel}: ${finalText.length} chars, color=${color}. Queue size: ${queueSize}`);
 }
 
 // Export the public functions

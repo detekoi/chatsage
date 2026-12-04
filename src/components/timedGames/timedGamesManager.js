@@ -5,7 +5,7 @@
 // through whichever of those the channel picked. Off by default.
 
 import logger from '../../lib/logger.js';
-import config from '../../config/index.js';
+import { botLoginFor } from '../../lib/botIdentity.js';
 import { sendLocalized } from '../../lib/localizedMessage.js';
 import { isStreamLive } from '../context/liveStatus.js';
 import { isCommandDisabled } from '../context/commandStateManager.js';
@@ -102,8 +102,8 @@ export function pickNextGame(channelName, pool, lastGame) {
     return null;
 }
 
-function botLogin() {
-    return String(config.twitch?.username || '').toLowerCase() || null;
+function botLogin(channelName) {
+    return botLoginFor(channelName) || null;
 }
 
 /**
@@ -112,7 +112,7 @@ function botLogin() {
  * @returns {Promise<{success: boolean}>}
  */
 async function startGame(channelName, game) {
-    const initiator = botLogin();
+    const initiator = botLogin(channelName);
     const channel = `#${channelName}`;
     const intro = INTRO_MESSAGES[game];
 

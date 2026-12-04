@@ -62,6 +62,11 @@ describe('variableParser', () => {
             expect(result).toBe('Welcome to testchannel!');
         });
 
+        test('resolves $(channel) to the bare login on AltStream', async () => {
+            const result = await parseVariables('Welcome to $(channel)!', { ...baseContext, channel: 'as:parfaitfair' });
+            expect(result).toBe('Welcome to parfaitfair!');
+        });
+
         test('resolves $(channel) to "unknown" when channel is empty', async () => {
             const result = await parseVariables('$(channel)', { ...baseContext, channel: '' });
             expect(result).toBe('unknown');

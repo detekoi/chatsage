@@ -8,6 +8,7 @@ import { isCloudTasksEnabled, scheduleTask, cancelTask, buildTaskId } from '../.
 import { isStreamLive } from '../context/liveStatus.js';
 import { getBroadcasterIdForChannel } from '../../lib/allowList.js';
 import { ownsChannel } from '../../lib/channelOwnership.js';
+import { channelSupports } from '../../lib/platform.js';
 
 // How far ahead of the ad break the warning is sent.
 const PRE_ROLL_MS = 60_000;
@@ -348,6 +349,11 @@ export async function handleAdNotificationTask({ channelName, adAtMs } = {}) {
 
     scheduledAdAt.delete(channelName);
 
+    if (!channelSupports(channelName, 'ads')) {
+        logger.info({ channelName }, '[AdSchedule] Task delivered for a platform without ads, dropping');
+        return { sent: false, reason: 'unsupported-platform' };
+    }
+
     const cfg = await getChannelAutoChatConfig(channelName);
     if (!cfg || cfg.categories?.ads !== true) {
         logger.info({ channelName }, '[AdSchedule] Task delivered but ads are disabled, dropping');
@@ -420,6 +426,8 @@ export function startAdSchedulePoller() {
             logger.debug({ channelCount }, '[AdSchedule] Poller tick - checking channels');
 
             for (const [channelName, state] of channelStates) {
+                // Ad schedules come from Twitch; other platforms have no ads to warn about.
+                if (!channelSupports(channelName, 'ads')) continue;
                 // Another instance polls channels it owns. Forget which ads were
                 // already scheduled here too: the in-process warning just
                 // cancelled would otherwise never be rescheduled if ownership

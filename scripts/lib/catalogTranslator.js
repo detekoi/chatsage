@@ -23,7 +23,7 @@ export const LANGUAGE_NAMES = {
 
 /** Product nouns that must survive translation byte-for-byte. */
 export const GLOSSARY = [
-    'WildcatSage', 'WildcatTTS', 'Wildcat.chat', 'Chat Overlay', 'TTS', 'OBS', 'AI', 'Twitch'
+    'WildcatSage', 'WildcatTTS', 'Wildcat.chat', 'Chat Overlay', 'TTS', 'OBS', 'AI', 'Twitch', 'AltStream', 'WildcatBot'
 ];
 
 export const BatchSchema = {

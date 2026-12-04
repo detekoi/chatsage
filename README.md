@@ -43,6 +43,7 @@ WildcatSage is an AI-powered chatbot for Twitch chat. WildcatSage generates cont
 - Read settings from environment variables.
 - Write structured JSON logs for production monitoring.
 - Provide a web interface for streamers to manage bot access.
+- Chat in AltStream channels. The Wildcat event proxy sends chat and stream events to the bot as signed webhooks. The bot replies through the AltStream API.
 
 ## Adding WildcatSage to Your Channel
 
@@ -147,6 +148,11 @@ Configure WildcatSage through environment variables. The `.env.example` file lis
 - `TWITCH_BOT_REFRESH_TOKEN`: Refresh token for the bot account. The bot uses it to send chat announcements as itself. In production, Cloud Run loads it from the `TWITCH_BOT_REFRESH_TOKEN` secret in Google Secret Manager.
 - `STREAM_INFO_FETCH_INTERVAL_SECONDS`: Interval in seconds between stream metadata updates.
 - `LOG_LEVEL`: Log verbosity level.
+- `ALTSTREAM_WEBHOOK_SECRET`: Optional. The key that the event proxy uses to sign requests to `POST /altstream/event`. Without it, that route answers `503`.
+- `ALTSTREAM_PROXY_URL`, `ALTSTREAM_PROXY_ADMIN_SECRET`: Optional. The address and the admin secret of the event proxy. The bot uses them to subscribe the proxy to AltStream channels. Without them, the bot skips this step.
+- `ALTSTREAM_API_BASE`: Optional. The address of the AltStream API. The default is `https://altstream.online`. The bot also reads `ALTSTREAM_API_BASE_URL`.
+
+In Cloud Run, `ALTSTREAM_WEBHOOK_SECRET` and `ALTSTREAM_PROXY_ADMIN_SECRET` hold the path of a mounted secret file. Locally, they hold the value.
 
 Make sure that you set all required variables in your environment or `.env` file before you start the bot.
 

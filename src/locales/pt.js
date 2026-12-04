@@ -213,6 +213,13 @@ export default {
             "GeoGameGeoRegion": "Geo-Game: !geo [região] [rodadas] (iniciar real), !geo game [Título] [rodadas] (iniciar jogo), !geo stop (mods/iniciador), !geo config <opções...> (mods), !geo resetconfig (mods), !geo leaderboard, !geo clearleaderboard (mods), !geo report <motivo...>, !geo help",
             "UnknownCommandFormatOr": "Formato de comando desconhecido ou argumentos extras fornecidos. Use !geo help."
         },
+        "deslop": {
+            "TurnedOn": "De-Slop ativado. Vou cortar a enrolação com cara de AI no que escrevo. Desative com !deslop off.",
+            "TurnedOff": "De-Slop desativado. Reative com !deslop on.",
+            "StatusOn": "De-Slop está ativado. Mods podem desativar com !deslop off.",
+            "StatusOff": "De-Slop está desativado. Mods podem ativar com !deslop on.",
+            "SorrySomethingWentWrong": "Desculpa, não consegui mudar essa configuração. Tente novamente mais tarde."
+        },
         "help": {
             "CommandList": "Você pode encontrar minha lista de comandos aqui: {url}"
         },
@@ -327,7 +334,8 @@ export default {
             "UserNotFound": "Usuário \"{targetUsername}\" não encontrado."
         },
         "commandProcessor": {
-            "OopsSomethingWentWrong": "Ops! Algo deu errado ao tentar executar !{command}."
+            "OopsSomethingWentWrong": "Ops! Algo deu errado ao tentar executar !{command}.",
+            "NotAvailableOnPlatform": "!{command} não está disponível em {platform}."
         },
         "messageHandlers": {
             "OkayStoppedTranslationsGlobally": "Ok, traduções paradas globalmente para {count} usuário(s).",
@@ -347,13 +355,6 @@ export default {
             "GamesInvalid": "Escolha um ou mais destes jogos: {options}. Exemplo: !timedgames games trivia,riddle",
             "GamesSet": "Jogos programados agora alternam entre: {games}.",
             "SaveFailed": "Não foi possível salvar as configurações de jogos programados. Tente novamente."
-        },
-        "deslop": {
-            "TurnedOn": "De-Slop ativado. Vou cortar a enrolação com cara de AI no que escrevo. Desative com !deslop off.",
-            "TurnedOff": "De-Slop desativado. Reative com !deslop on.",
-            "StatusOn": "De-Slop está ativado. Mods podem desativar com !deslop off.",
-            "StatusOff": "De-Slop está desativado. Mods podem ativar com !deslop on.",
-            "SorrySomethingWentWrong": "Desculpa, não consegui mudar essa configuração. Tente novamente mais tarde."
         }
     },
     "result": {
@@ -513,5 +514,8 @@ export default {
         "timedgames": {
             "Help": "Uso: !timedgames [on|off] | !timedgames interval <minutos> | !timedgames games trivia,geo,riddle"
         }
+    },
+    "autoChat": {
+        "FirstChatterWelcome": "Boas-vindas ao chat, @{displayName}! Que bom ter você aqui."
     }
 };

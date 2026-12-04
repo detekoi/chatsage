@@ -7,7 +7,7 @@ import { shutdownCommandStateManager } from './components/context/commandStateMa
 import LifecycleManager from './services/LifecycleManager.js';
 import { getContextManager } from './components/context/contextManager.js';
 import { stashUnextractedMessages } from './components/memory/memoryExtractor.js';
-import { hasDevChannels } from './lib/devChannels.js';
+import { hasDevChannels, getAltstreamDevChannels } from './lib/devChannels.js';
 import { stopChannelOwnership } from './lib/channelOwnership.js';
 
 // Extracted modules
@@ -136,6 +136,12 @@ async function main() {
             } catch (error) {
                 logger.error({ err: error }, 'Error setting up EventSub subscriptions (non-fatal, will retry on channel changes)');
             }
+
+            // AltStream events come through the event proxy. Make sure it is subscribed
+            // to every active AltStream channel. Best effort, in the background.
+            import('./components/altstream/proxySubscriptions.js')
+                .then(({ reconcileAltstreamSubscriptions }) => reconcileAltstreamSubscriptions())
+                .catch(err => logger.warn({ err }, 'AltStream proxy reconcile failed (non-fatal)'));
         }
 
         // --- Start Lifecycle Manager ---
@@ -174,6 +180,18 @@ async function main() {
                 }
             } catch (error) {
                 logger.error({ err: error }, '[Dev] Error subscribing TWITCH_CHANNELS (non-fatal)');
+            }
+            // AltStream dev channels have no EventSub. Their events come from the event
+            // proxy, so the channel only has to be switched on in this process.
+            for (const channelName of getAltstreamDevChannels()) {
+                const { setChannelActive, getBroadcasterIdForChannel } = await import('./lib/allowList.js');
+                const channelId = getBroadcasterIdForChannel(channelName);
+                if (!channelId) {
+                    logger.warn({ channelName }, '[Dev] AltStream channel has no managedChannels document, skipping');
+                    continue;
+                }
+                setChannelActive(channelName, channelId, true);
+                logger.info({ channelName }, '[Dev] AltStream dev channel switched on');
             }
         }
 

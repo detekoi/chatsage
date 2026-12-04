@@ -16,6 +16,8 @@ import { pronounService } from '../../lib/pronounService.js';
 import { recordChatMessage, getLastMessageAt, seedLastMessageAt } from '../context/channelActivity.js';
 import { isStreamLive } from '../context/liveStatus.js';
 import { isOwnershipEnabled, ownsChannel } from '../../lib/channelOwnership.js';
+import { qualifyFor } from '../../lib/platform.js';
+import { sendLocalized } from '../../lib/localizedMessage.js';
 
 /**
  * Strip characters commonly used for prompt injection from user-supplied strings
@@ -400,7 +402,7 @@ async function maybeSendGiftSubCelebration(channelName, total, gifterName, cumul
     let gifterPronouns = null;
     if (gifterName) {
         const gifterLogin = gifterName.toLowerCase();
-        gifterPronouns = await pronounService.getUserPronouns(gifterLogin);
+        gifterPronouns = await pronounService.getUserPronouns(qualifyFor(channelName, gifterLogin));
     }
     let subjectPhrase = 'They have';
     if (gifterPronouns) {
@@ -437,7 +439,7 @@ async function maybeSendRaidCelebration(channelName, raiderUserName, viewerCount
             ]);
             const ch = channelInfo?.[0];
             const usr = userInfo?.[0];
-            const raiderPronouns = await pronounService.getUserPronouns(raiderUserName.toLowerCase());
+            const raiderPronouns = await pronounService.getUserPronouns(qualifyFor(channelName, raiderUserName.toLowerCase()));
             const subject = raiderPronouns ? raiderPronouns.Subject : 'They';
             const wasVerb = subject === 'They' ? 'were' : 'was';
 
@@ -464,6 +466,97 @@ async function maybeSendRaidCelebration(channelName, raiderUserName, viewerCount
         await enqueueAnnouncement(`#${channelName}`, applyDeslop(channelName, removeMarkdownAsterisks(text)), 'orange');
         const state = getState(channelName);
         recordAutoText(state, text);
+    }
+}
+
+// --- AltStream support events (tips, shop purchases) ---
+// AltStream has no follow or gift-sub events, but it has tips and shop purchases.
+// They share the subscriptions switch: all three are viewers paying the channel.
+
+async function maybeSendTipCelebration(channelName, supporterName, amount, currency) {
+    const cfg = await getChannelAutoChatConfig(channelName);
+    if (cfg.categories.subscriptions !== true) return;
+    // A tip or a purchase can be the first event after a cold start, before the channel has context.
+    const context = getContextManager().getContextForLLM(channelName, 'system', 'event-tip') || { channelName };
+    const contextPrompt = buildContextPrompt(context);
+    const who = sanitizeForPrompt(supporterName) || 'A viewer';
+    const safeCurrency = sanitizeForPrompt(currency || '').replace(/[^A-Za-z$€£¥]/g, '').slice(0, 5);
+    const amountPhrase = typeof amount === 'number' && amount > 0 ? ` ${amount}${safeCurrency ? ` ${safeCurrency}` : ''}` : '';
+    const prompt = `${who} just sent a tip${amountPhrase ? ` of${amountPhrase}` : ''}. Write ONE warm, energetic thank-you that references current stream context. Do not quote or invent a tip message. ≤25 words.`;
+    const text = await generateStandardResponse(contextPrompt, prompt, { channelName })
+        || await generateSearchResponse(contextPrompt, prompt, { channelName });
+    if (text) {
+        await enqueueAnnouncement(`#${channelName}`, applyDeslop(channelName, removeMarkdownAsterisks(text)), 'green');
+        recordAutoText(getState(channelName), text);
+    }
+}
+
+async function maybeSendShopCelebration(channelName, itemName) {
+    const cfg = await getChannelAutoChatConfig(channelName);
+    if (cfg.categories.subscriptions !== true) return;
+    // A tip or a purchase can be the first event after a cold start, before the channel has context.
+    const context = getContextManager().getContextForLLM(channelName, 'system', 'event-shop') || { channelName };
+    const contextPrompt = buildContextPrompt(context);
+    const item = sanitizeForPrompt(itemName);
+    const prompt = `Someone just bought ${item ? `"${item}"` : 'something'} from the channel shop. Write ONE short, warm thank-you that references current stream context. Do NOT reveal or guess the buyer's username. ≤22 words.`;
+    const text = await generateStandardResponse(contextPrompt, prompt, { channelName })
+        || await generateSearchResponse(contextPrompt, prompt, { channelName });
+    if (text) {
+        await enqueueAnnouncement(`#${channelName}`, applyDeslop(channelName, removeMarkdownAsterisks(text)), 'green');
+        recordAutoText(getState(channelName), text);
+    }
+}
+
+/**
+ * A tip on AltStream. Shares the subscriptions celebration switch.
+ * @param {string} channelName
+ * @param {string|null} supporterName - Display name, or null when anonymous or unknown.
+ * @param {number|null} amount
+ * @param {string|null} currency
+ */
+export async function notifyTip(channelName, supporterName, amount, currency) {
+    try {
+        await withLlmCaller('autochat.tip', () => maybeSendTipCelebration(channelName, supporterName, amount, currency));
+    } catch (e) { /* ignore */ }
+}
+
+/**
+ * A shop purchase on AltStream. Shares the subscriptions celebration switch.
+ * @param {string} channelName
+ * @param {string|null} itemName
+ */
+export async function notifyShopPurchase(channelName, itemName) {
+    try {
+        await withLlmCaller('autochat.shop', () => maybeSendShopCelebration(channelName, itemName));
+    } catch (e) { /* ignore */ }
+}
+
+/**
+ * The stream is live but this process did not see it start (a cold start mid-stream on
+ * a platform that reports no start time). Marks the greeting as done so the bot does
+ * not greet a stream that started long ago.
+ * @param {string} channelName
+ */
+export function notifyStreamSeenLive(channelName) {
+    getState(channelName).greetedOnStart = true;
+}
+
+/**
+ * Welcomes a chatter's first message in the channel, when the platform flags it
+ * (AltStream may; Twitch EventSub does not). Behind the greetings switch, and only
+ * while auto-chat is on, as for the stream-start greeting.
+ * @param {string} channelName
+ * @param {string} displayName
+ */
+export async function notifyFirstChatter(channelName, displayName) {
+    try {
+        const cfg = await getChannelAutoChatConfig(channelName);
+        // Same gate as the stream-start greeting, which only runs while auto-chat is on.
+        if ((cfg.mode || 'off') === 'off' || cfg.categories.greetings !== true || !displayName) return;
+        await sendLocalized(`#${channelName}`, 'autoChat.FirstChatterWelcome', { displayName },
+            `Welcome to chat, @${displayName}! Glad you're here.`);
+    } catch (e) {
+        logger.debug({ err: e, channelName }, '[AutoChatManager] First-chatter welcome skipped');
     }
 }
 

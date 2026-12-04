@@ -7,6 +7,7 @@ import { sendBotResponse } from './botResponseHandler.js';
 import { sendLocalized } from '../../lib/localizedMessage.js';
 import * as sharedChatManager from '../twitch/sharedChatManager.js';
 import { pronounService } from '../../lib/pronounService.js';
+import { channelSupports, qualifyFor } from '../../lib/platform.js';
 import { retrieveMemories, formatMemoriesForPrompt } from '../memory/memoryManager.js';
 import { applyDeslop, summaryStyleOptions } from '../../lib/deslop.js';
 
@@ -171,6 +172,7 @@ const MAX_REPLY_PARENT_CHARS = 500;
  * @returns {Promise<string|null>} The shared session ID, or null.
  */
 export async function resolveSharedSessionId(cleanChannel) {
+    if (!channelSupports(cleanChannel, 'sharedChat')) return null;
     try {
         const broadcasterId = await getContextManager().getBroadcasterId(cleanChannel);
         return (broadcasterId && sharedChatManager.getSessionForChannel(broadcasterId)) || null;
@@ -266,7 +268,7 @@ export async function handleStandardLlmQuery(channel, cleanChannel, displayName,
 
         // Fetch user pronouns
         const userLogin = lowerUsername || '';
-        const grammar = await pronounService.getUserPronouns(userLogin);
+        const grammar = await pronounService.getUserPronouns(qualifyFor(cleanChannel, userLogin));
         const userPronouns = grammar ? { display: grammar.display, grammar } : null;
 
         // a. Get context (merged or single-channel)

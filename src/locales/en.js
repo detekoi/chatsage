@@ -334,6 +334,7 @@ export default {
             "UserNotFound": "User \"{targetUsername}\" not found."
         },
         "commandProcessor": {
+            "NotAvailableOnPlatform": "!{command} is not available on {platform}.",
             "OopsSomethingWentWrong": "Oops! Something went wrong trying to run !{command}."
         },
         "messageHandlers": {
@@ -355,6 +356,9 @@ export default {
             "GamesSet": "Timed games now rotate through: {games}.",
             "SaveFailed": "Could not save the timed games settings. Please try again."
         }
+    },
+    "autoChat": {
+        "FirstChatterWelcome": "Welcome to chat, @{displayName}! Glad you're here."
     },
     "result": {
         "trivia": {

@@ -1,5 +1,6 @@
 // src/lib/pronounService.js
 import logger from './logger.js';
+import { PLATFORM_ALTSTREAM, platformCapabilities, platformOf, withPlatform } from './platform.js';
 
 // Twitch Chat Pronouns v1 API (https://pr.alejo.io/). The legacy
 // https://pronouns.alejo.io/api endpoint served combined IDs such as `hethem`
@@ -68,6 +69,31 @@ export function buildGrammar(pronounId, altPronounId) {
     return { ...forms, display };
 }
 
+// Subject word -> pronoun ID, for pronoun text such as "she/they" that a platform
+// sends with a chat event.
+const SUBJECT_TO_ID = Object.fromEntries(
+    Object.entries(PRONOUNS).map(([id, set]) => [(set.subject || set.label).toLowerCase(), id]));
+
+/**
+ * Turns pronoun text from a chat event ("they/them", "she/they", "any") into v1 pronoun IDs.
+ * @param {string} text
+ * @returns {{pronounId: string|null, altPronounId: string|null}}
+ */
+export function parsePronounText(text) {
+    const none = { pronounId: null, altPronounId: null };
+    if (typeof text !== 'string') return none;
+    const parts = text.toLowerCase().split(/[\s/,|]+/).filter(Boolean).slice(0, 3);
+    if (parts.length === 0) return none;
+    const joined = `${parts[0]}${parts[1] || ''}`;
+    if (lookupPronoun(joined)) {
+        return { pronounId: joined, altPronounId: null };
+    }
+    const pronounId = SUBJECT_TO_ID[parts[0]] || null;
+    if (!pronounId) return none;
+    const altPronounId = parts[1] ? (SUBJECT_TO_ID[parts[1]] || null) : null;
+    return { pronounId, altPronounId: altPronounId !== pronounId ? altPronounId : null };
+}
+
 class LRUCache {
     constructor(maxSize) {
         this.cache = new Map();
@@ -105,6 +131,21 @@ class PronounService {
         // Service-wide pause after a 429/5xx so new chatters don't each pay a fresh
         // request (and a possible 3s timeout) while the API is rate limiting or down.
         this.backoffUntil = 0;
+        // Qualified login -> pronoun IDs that the platform sent with the user's last chat
+        // event (AltStream). No TTL: the next event replaces the entry.
+        this.eventPronounsCache = new LRUCache(5000);
+    }
+
+    /**
+     * Records the pronouns that a platform sent with a chat event, so getUserPronouns
+     * can answer for that user without an outside lookup.
+     * @param {string} qualifiedLogin - Login qualified for its platform (qualifyFor).
+     * @param {string|null|undefined} pronounText - For example "they/them". Empty clears the entry.
+     */
+    noteEventPronouns(qualifiedLogin, pronounText) {
+        if (typeof qualifiedLogin !== 'string' || !qualifiedLogin) return;
+        const key = qualifiedLogin.toLowerCase();
+        this.eventPronounsCache.set(key, parsePronounText(pronounText));
     }
 
     isValidUsername(username) {
@@ -185,10 +226,19 @@ class PronounService {
 
     /**
      * Get the grammatical forms for a user's pronouns.
-     * @param {string} login Twitch username
+     * @param {string} login Twitch username. A login qualified for another platform
+     *   (qualifyFor(channelName, login)) is not looked up: alejo.io only knows Twitch
+     *   users, and the same name there may be someone else.
      * @returns {Promise<object|null>} Grammar object containing display, subject, object, etc., or null if none
      */
     async getUserPronouns(login) {
+        const platform = platformOf(login);
+        if (platform === PLATFORM_ALTSTREAM) {
+            // AltStream chat events carry the author's pronouns (noteEventPronouns).
+            const entry = this.eventPronounsCache.get(withPlatform(platform, String(login).toLowerCase()));
+            return entry ? buildGrammar(entry.pronounId, entry.altPronounId) : null;
+        }
+        if (!platformCapabilities(platform).externalPronouns) return null;
         const { pronounId, altPronounId } = await this._fetchUserPronounIds(login);
         return buildGrammar(pronounId, altPronounId);
     }

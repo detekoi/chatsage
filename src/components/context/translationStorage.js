@@ -2,13 +2,33 @@
 import { getFirestore } from '../../lib/firestore.js';
 import logger from '../../lib/logger.js';
 import { channelDocKey, channelNameForDocKey, normalizeChannelName } from '../../lib/channelKey.js';
+import { isQualifiedUserId, platformOf } from '../../lib/platform.js';
 
 // Collection name for user translation preferences
 const TRANSLATION_COLLECTION = 'userTranslations';
 
 // Documents are keyed "<broadcasterId>:<userId>". Anything else is a legacy login-keyed document
 // ("<channelLogin>:<userLogin>") left for scripts/migrate-channel-keys.js to move.
-const DOC_ID_PATTERN = /^(\d+):(\d+)$/;
+// Both halves are platform-qualified (src/lib/platform.js), so an AltStream setting is
+// "as:<channelId>:as:<userId>". Qualified IDs never contain ':' themselves, so the split is
+// unambiguous, and both halves are always on the same platform.
+
+/**
+ * Splits a document ID into its channel key and user ID.
+ * @param {string} docId
+ * @returns {[string, string]|null} null for a legacy or malformed ID.
+ */
+function _parseDocId(docId) {
+    const parts = String(docId || '').split(':');
+    for (let i = 1; i < parts.length; i++) {
+        const channelKey = parts.slice(0, i).join(':');
+        const userId = parts.slice(i).join(':');
+        if (isQualifiedUserId(channelKey) && isQualifiedUserId(userId) && platformOf(channelKey) === platformOf(userId)) {
+            return [channelKey, userId];
+        }
+    }
+    return null;
+}
 
 /** @returns {import('@google-cloud/firestore').Firestore} */
 function _getDb() {
@@ -16,19 +36,25 @@ function _getDb() {
 }
 
 /**
- * The document ID for a user's translation state: both halves are immutable Twitch user IDs,
+ * The document ID for a user's translation state: both halves are immutable user IDs,
  * so a rename of the channel or the viewer never orphans the setting.
- * @param {string} channelName - Channel login (without '#').
- * @param {string} userId - The viewer's Twitch user ID.
+ * @param {string} channelName - Channel name (without '#').
+ * @param {string} userId - The viewer's qualified user ID (numeric on Twitch, 'as:...' on AltStream).
  * @returns {string} Document ID in format "broadcasterId:userId".
  * @throws {import('../../lib/channelKey.js').UnresolvedChannelError} When the channel has no known broadcaster ID.
  */
 function _getDocId(channelName, userId) {
     const id = userId ? String(userId) : '';
-    if (!/^\d+$/.test(id)) {
-        throw new Error(`Invalid Twitch user ID "${userId}" for translation setting`);
+    if (!isQualifiedUserId(id)) {
+        throw new Error(`Invalid user ID "${userId}" for translation setting`);
     }
-    return `${channelDocKey(channelName)}:${id}`;
+    const channelKey = channelDocKey(channelName);
+    // Chatter data is separate per platform: a viewer can only have a setting in a channel on
+    // their own platform.
+    if (platformOf(id) !== platformOf(channelKey)) {
+        throw new Error(`User ID "${userId}" is not on the platform of channel "${channelName}"`);
+    }
+    return `${channelKey}:${id}`;
 }
 
 /**
@@ -90,13 +116,13 @@ export async function loadAllUserTranslations() {
         let legacyCount = 0;
 
         snapshot.forEach(doc => {
-            const match = DOC_ID_PATTERN.exec(doc.id);
+            const match = _parseDocId(doc.id);
             if (!match) {
                 legacyCount++;
                 logger.debug({ docId: doc.id }, '[TranslationStorage] Skipping legacy login-keyed translation document');
                 return;
             }
-            const [, broadcasterId, userId] = match;
+            const [broadcasterId, userId] = match;
             const data = doc.data() || {};
             const channelName = channelNameForDocKey(broadcasterId, data);
             if (!channelName || !data.targetLanguage) return;

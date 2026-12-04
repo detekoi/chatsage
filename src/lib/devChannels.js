@@ -1,7 +1,7 @@
 // src/lib/devChannels.js
 // Shared dev-channel identification logic.
 //
-// In development, TWITCH_CHANNELS env var lists channels that should be allowed
+// In development, TWITCH_CHANNELS (and ALTSTREAM_CHANNELS for AltStream) lists channels that should be allowed
 // even when they are isActive:false in Firestore (intentional, to prevent the
 // production bot from subscribing to test channels).
 //
@@ -9,13 +9,27 @@
 // is loaded from env at process start and never mutated (src/config/loader.js:65-67).
 
 import config from '../config/index.js';
+import { PLATFORM_ALTSTREAM, withPlatform } from './platform.js';
 
 /** @type {ReadonlySet<string>} Lowercase channel login names from TWITCH_CHANNELS */
 const DEV_CHANNEL_SET = new Set(
     config.app.nodeEnv === 'development'
-        ? config.twitch.channels.map(c => String(c).trim().toLowerCase()).filter(Boolean)
+        ? [
+            ...config.twitch.channels.map(c => String(c).trim().toLowerCase()).filter(Boolean),
+            // AltStream dev channels (ALTSTREAM_CHANNELS) by their in-memory name, 'as:<login>'.
+            ...(config.altstream?.devChannels || []).map(c => withPlatform(PLATFORM_ALTSTREAM, c)),
+        ]
         : []
 );
+
+/**
+ * AltStream dev channels by in-memory name ('as:<login>'). Empty outside development.
+ * @returns {string[]}
+ */
+export function getAltstreamDevChannels() {
+    if (config.app.nodeEnv !== 'development') return [];
+    return (config.altstream?.devChannels || []).map(c => withPlatform(PLATFORM_ALTSTREAM, c));
+}
 
 /**
  * Returns true if `login` is a dev-mode channel configured via TWITCH_CHANNELS.

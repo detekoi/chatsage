@@ -1,6 +1,5 @@
 import logger from '../lib/logger.js';
 import { logInteraction } from '../lib/activityLogger.js';
-import config from '../config/index.js';
 import { enqueueMessage } from '../lib/ircSender.js';
 import { translateText, SAME_LANGUAGE } from '../lib/translationUtils.js';
 import { handleStandardLlmQuery, resolveSharedSessionId } from '../components/llm/llmUtils.js';
@@ -10,6 +9,8 @@ import * as sharedChatManager from '../components/twitch/sharedChatManager.js';
 import { getEmoteImageParts } from '../lib/geminiEmoteDescriber.js';
 import { sendLocalized, sendLocalizedResult } from '../lib/localizedMessage.js';
 import { resolveUserIds } from '../lib/userIdentity.js';
+import { botLoginFor } from '../lib/botIdentity.js';
+import { qualifyFor } from '../lib/platform.js';
 
 
 
@@ -90,7 +91,8 @@ export async function handleStopTranslation({
     isModOrBroadcaster,
     contextManager
 }) {
-    const mentionStopTriggers = getMentionStopTriggers(config.twitch.username);
+    const botLogin = botLoginFor(cleanChannel);
+    const mentionStopTriggers = botLogin ? getMentionStopTriggers(botLogin) : [];
 
     let isStopRequest = false;
     let targetUserForStop = lowerUsername; // Default to self
@@ -150,8 +152,9 @@ export async function handleStopTranslation({
             // Translation settings are keyed by Twitch user ID; a mod's target is typed as a login.
             let targetUserId = tags?.['user-id'] ? String(tags['user-id']) : null;
             if (targetUserForStop !== lowerUsername) {
-                const resolved = await resolveUserIds([targetUserForStop]);
-                targetUserId = resolved.get(targetUserForStop) || null;
+                const lookupLogin = qualifyFor(cleanChannel, targetUserForStop);
+                const resolved = await resolveUserIds([lookupLogin]);
+                targetUserId = resolved.get(lookupLogin) || null;
                 if (!targetUserId) {
                     await sendLocalized(channel, 'cmd.translate.UserNotFound', { targetUsername: targetUserForStop }, `User "${targetUserForStop}" not found.`, { replyToId });
                     return true;
@@ -280,7 +283,9 @@ export async function handleBotMention({
     channel,
     tags
 }) {
-    const botLower = config.twitch.username.toLowerCase();
+    const botLower = botLoginFor(cleanChannel);
+    // No known bot login on this platform yet: an empty one would match every '@'.
+    if (!botLower) return;
     const mentionPrefix = `@${botLower}`;
     const lowerMsg = message.toLowerCase();
     const isMention = lowerMsg.includes(mentionPrefix);

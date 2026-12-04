@@ -409,7 +409,9 @@
     "cmd.deslop.TurnedOff": "c69797556c72c4bd",
     "cmd.deslop.StatusOn": "2147c2df255acb4f",
     "cmd.deslop.StatusOff": "3289d96cf0b37d3c",
-    "cmd.deslop.SorrySomethingWentWrong": "c096f7a9bdd26e04"
+    "cmd.deslop.SorrySomethingWentWrong": "c096f7a9bdd26e04",
+    "cmd.commandProcessor.NotAvailableOnPlatform": "dd83a440178732ff",
+    "autoChat.FirstChatterWelcome": "ff02f5e9d2762eab"
   },
   "fr": {
     "common.timeString": "af55bd7822fd103b",
@@ -821,7 +823,9 @@
     "cmd.deslop.TurnedOff": "c69797556c72c4bd",
     "cmd.deslop.StatusOn": "2147c2df255acb4f",
     "cmd.deslop.StatusOff": "3289d96cf0b37d3c",
-    "cmd.deslop.SorrySomethingWentWrong": "c096f7a9bdd26e04"
+    "cmd.deslop.SorrySomethingWentWrong": "c096f7a9bdd26e04",
+    "cmd.commandProcessor.NotAvailableOnPlatform": "dd83a440178732ff",
+    "autoChat.FirstChatterWelcome": "ff02f5e9d2762eab"
   },
   "de": {
     "common.timeString": "af55bd7822fd103b",
@@ -1233,7 +1237,9 @@
     "cmd.deslop.TurnedOff": "c69797556c72c4bd",
     "cmd.deslop.StatusOn": "2147c2df255acb4f",
     "cmd.deslop.StatusOff": "3289d96cf0b37d3c",
-    "cmd.deslop.SorrySomethingWentWrong": "c096f7a9bdd26e04"
+    "cmd.deslop.SorrySomethingWentWrong": "c096f7a9bdd26e04",
+    "cmd.commandProcessor.NotAvailableOnPlatform": "dd83a440178732ff",
+    "autoChat.FirstChatterWelcome": "ff02f5e9d2762eab"
   },
   "it": {
     "common.timeString": "af55bd7822fd103b",
@@ -1645,7 +1651,9 @@
     "cmd.deslop.TurnedOff": "c69797556c72c4bd",
     "cmd.deslop.StatusOn": "2147c2df255acb4f",
     "cmd.deslop.StatusOff": "3289d96cf0b37d3c",
-    "cmd.deslop.SorrySomethingWentWrong": "c096f7a9bdd26e04"
+    "cmd.deslop.SorrySomethingWentWrong": "c096f7a9bdd26e04",
+    "cmd.commandProcessor.NotAvailableOnPlatform": "dd83a440178732ff",
+    "autoChat.FirstChatterWelcome": "ff02f5e9d2762eab"
   },
   "pt": {
     "common.timeString": "af55bd7822fd103b",
@@ -2057,7 +2065,9 @@
     "cmd.deslop.TurnedOff": "c69797556c72c4bd",
     "cmd.deslop.StatusOn": "2147c2df255acb4f",
     "cmd.deslop.StatusOff": "3289d96cf0b37d3c",
-    "cmd.deslop.SorrySomethingWentWrong": "c096f7a9bdd26e04"
+    "cmd.deslop.SorrySomethingWentWrong": "c096f7a9bdd26e04",
+    "cmd.commandProcessor.NotAvailableOnPlatform": "dd83a440178732ff",
+    "autoChat.FirstChatterWelcome": "ff02f5e9d2762eab"
   },
   "ja": {
     "common.timeString": "af55bd7822fd103b",
@@ -2469,7 +2479,9 @@
     "cmd.deslop.TurnedOff": "c69797556c72c4bd",
     "cmd.deslop.StatusOn": "2147c2df255acb4f",
     "cmd.deslop.StatusOff": "3289d96cf0b37d3c",
-    "cmd.deslop.SorrySomethingWentWrong": "c096f7a9bdd26e04"
+    "cmd.deslop.SorrySomethingWentWrong": "c096f7a9bdd26e04",
+    "cmd.commandProcessor.NotAvailableOnPlatform": "dd83a440178732ff",
+    "autoChat.FirstChatterWelcome": "ff02f5e9d2762eab"
   },
   "ru": {
     "common.timeString": "af55bd7822fd103b",
@@ -2881,6 +2893,8 @@
     "cmd.deslop.TurnedOff": "c69797556c72c4bd",
     "cmd.deslop.StatusOn": "2147c2df255acb4f",
     "cmd.deslop.StatusOff": "3289d96cf0b37d3c",
-    "cmd.deslop.SorrySomethingWentWrong": "c096f7a9bdd26e04"
+    "cmd.deslop.SorrySomethingWentWrong": "c096f7a9bdd26e04",
+    "cmd.commandProcessor.NotAvailableOnPlatform": "dd83a440178732ff",
+    "autoChat.FirstChatterWelcome": "ff02f5e9d2762eab"
   }
 }

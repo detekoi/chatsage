@@ -4,7 +4,7 @@ import { enqueueMessage } from '../../../lib/ircSender.js';
 import { getRiddleGameManager } from '../../riddle/riddleGameManager.js';
 import { getLeaderboard } from '../../riddle/riddleStorage.js';
 import { formatRiddleHelpMessage, formatRiddleLeaderboardMessage } from '../../riddle/riddleMessageFormatter.js';
-import config from '../../../config/index.js';
+import { isBotUser } from '../../../lib/botIdentity.js';
 import { sendLocalized, sendLocalizedResult } from '../../../lib/localizedMessage.js';
 import { isCatalogued } from '../../../lib/i18n.js';
 import {
@@ -68,7 +68,7 @@ const riddleHandler = {
                     await sendLocalized(channel, 'cmd.riddle.OnlyGameInitiatorMods', {}, `Only the game initiator, mods, or the broadcaster can stop the riddle game.`, { replyToId });
                     return;
                 }
-                if (args[1] && args[1].toLowerCase() === config.twitch.username.toLowerCase()) {
+                if (args[1] && isBotUser(channelName, args[1])) {
                     await sendLocalized(channel, 'cmd.riddle.ICanTStop', {}, `I can't stop myself!`, { replyToId });
                     return;
                 }

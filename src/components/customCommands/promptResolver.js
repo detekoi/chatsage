@@ -7,6 +7,7 @@ import { buildSystemInstruction } from '../llm/gemini/prompts.js';
 import { getRecentInferences, logInference } from '../llm/inferenceHistoryStorage.js';
 import { retrieveMemories, formatMemoriesForPrompt } from '../memory/memoryManager.js';
 import { resolveUserIds } from '../../lib/userIdentity.js';
+import { qualifyFor } from '../../lib/platform.js';
 
 // Extra context added only for check-in commands to prevent the LLM from
 // misinterpreting a user's personal check-in count as being first to stream.
@@ -53,7 +54,9 @@ export function formatHistoryForPrompt(responses) {
  */
 async function fetchMemories(channel, { prompt, chatContext, userId, memoryUserIds, memoryLogins, dryRun }) {
     try {
-        const typedIds = memoryLogins.length > 0 ? [...(await resolveUserIds(memoryLogins)).values()] : [];
+        const typedIds = memoryLogins.length > 0
+            ? [...(await resolveUserIds(memoryLogins.map(login => qualifyFor(channel, login)))).values()]
+            : [];
         // Facts about whoever triggered the prompt rank below the target's and the prompt's own
         // matches, but none are capped out: a reply that ignores a viewer's allergy is worse than
         // one with a little less lore.

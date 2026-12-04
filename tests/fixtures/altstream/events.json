@@ -1,0 +1,117 @@
+{
+  "_comment": "AltStream events as the proxy delivers them. message, reply and the bot message are live shapes (confirmed); the others follow AltStream's docs and are not confirmed.",
+  "message": {
+    "id": "347728344",
+    "type": "message",
+    "source": "local",
+    "sentAt": 1796345756619,
+    "sourceChannel": "parfaitfair",
+    "author": {
+      "id": "6f1c2a9e-3b4d-4c5e-8f70-1a2b3c4d5e6f",
+      "displayName": "ViewerOne",
+      "channelName": "viewerone",
+      "pronouns": "they/them",
+      "color": "#38bdf8",
+      "roles": {
+        "broadcaster": false,
+        "moderator": false,
+        "channelSubscriber": false,
+        "altstreamSubscriber": false,
+        "follower": true,
+        "isBot": false
+      },
+      "badges": []
+    },
+    "message": { "id": "347728344", "text": "hello chat" }
+  },
+  "broadcasterMessage": {
+    "id": "347728400",
+    "type": "message",
+    "source": "local",
+    "sentAt": 1796345757000,
+    "sourceChannel": "parfaitfair",
+    "author": {
+      "id": "0a9b8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d",
+      "displayName": "ParfaitFair",
+      "channelName": "parfaitfair",
+      "color": "#f472b6",
+      "roles": {
+        "broadcaster": true,
+        "moderator": false,
+        "channelSubscriber": false,
+        "altstreamSubscriber": true,
+        "follower": false,
+        "isBot": false
+      },
+      "badges": ["broadcaster"]
+    },
+    "message": { "id": "347728400", "text": "!so viewerone" }
+  },
+  "reply": {
+    "id": "347728350",
+    "type": "reply",
+    "source": "local",
+    "sentAt": 1796345758000,
+    "sourceChannel": "parfaitfair",
+    "author": {
+      "id": "7a7a7a7a-1111-4222-8333-944444444444",
+      "displayName": "ModPerson",
+      "channelName": "modperson",
+      "color": "#a3e635",
+      "roles": {
+        "broadcaster": false,
+        "moderator": true,
+        "channelSubscriber": true,
+        "altstreamSubscriber": false,
+        "follower": true,
+        "isBot": false
+      },
+      "badges": ["moderator"]
+    },
+    "message": { "id": "347728350", "text": "@viewerone welcome!" },
+    "reply": {
+      "messageId": "347728344",
+      "messageAuthorDisplayName": "ViewerOne",
+      "messageAuthorChannelName": "viewerone"
+    }
+  },
+  "botMessage": {
+    "id": "347728360",
+    "type": "message",
+    "source": "bot",
+    "sentAt": 1796345759000,
+    "sourceChannel": "parfaitfair",
+    "author": {
+      "id": "wildcatsage",
+      "displayName": "WildcatSage",
+      "channelName": "wildcatsage",
+      "color": "#ffffff",
+      "roles": {
+        "broadcaster": false,
+        "moderator": false,
+        "channelSubscriber": false,
+        "altstreamSubscriber": false,
+        "follower": false,
+        "isBot": true
+      },
+      "badges": []
+    },
+    "message": { "id": "347728360", "text": "Hi from the bot" }
+  },
+  "streamOnline": { "isLive": true, "title": "Cozy games", "game": "Stardew Valley", "viewers": 12 },
+  "streamUpdate": { "isLive": true, "title": "Cozy games, part 2", "game": null, "viewers": 15 },
+  "streamOffline": { "isLive": false, "title": "Cozy games, part 2", "game": null, "viewers": 0 },
+  "redemption": {
+    "id": 42,
+    "rewardId": 5,
+    "rewardName": "Daily Check-In",
+    "rewardCost": 3,
+    "userInput": "",
+    "status": "unfulfilled",
+    "user": { "id": "6f1c2a9e-3b4d-4c5e-8f70-1a2b3c4d5e6f", "username": "viewerone", "displayName": "ViewerOne" }
+  },
+  "tip": { "supporter": { "displayName": "GenerousOne" }, "amount": 5, "currency": "USD", "message": "keep it up" },
+  "subscription": { "tier": 1, "amount": 4.99 },
+  "shop": { "item": { "name": "Sticker pack" } },
+  "raidReceived": { "raider": { "displayName": "RaiderPerson", "channelName": "raiderperson" }, "viewers": 23 }
+}
