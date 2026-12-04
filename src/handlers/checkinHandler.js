@@ -183,7 +183,9 @@ async function _recordAndRespond({ channelLogin, config, userId, userName, userL
 export function parseAltstreamRedemption(event) {
     const src = event?.redemption && typeof event.redemption === 'object' ? event.redemption : (event || {});
     const asId = (value) => (value === undefined || value === null || value === '' ? null : String(value));
-    const user = src.user || src.redeemer || src.author || {};
+    // The live chat event names the viewer in `redemption.from` (confirmed 2026-12-03); the
+    // REST list uses `user`. The event also carries the viewer as its top-level `author`.
+    const user = src.from || src.user || src.redeemer || src.author || event?.author || {};
     const login = user.username ?? user.channelName ?? user.login ?? null;
     return {
         redemptionId: asId(src.id ?? src.redemptionId),

@@ -137,6 +137,11 @@ function loadConfig() {
             webhookSecret: null, // set below from ALTSTREAM_WEBHOOK_SECRET
             proxyUrl: process.env.ALTSTREAM_PROXY_URL ? process.env.ALTSTREAM_PROXY_URL.replace(/\/+$/, '') : null,
             proxyAdminSecret: null, // set below from ALTSTREAM_PROXY_ADMIN_SECRET
+            // Local development only: AltStream logins to switch on in this process.
+            // Their managedChannels documents stay isActive:false, like TWITCH_CHANNELS.
+            devChannels: process.env.ALTSTREAM_CHANNELS
+                ? process.env.ALTSTREAM_CHANNELS.split(',').map(ch => ch.trim().toLowerCase()).filter(ch => ch)
+                : [],
         },
 
         // Long-term channel memory (lore, in-jokes, regulars). Kill switch only.

@@ -91,6 +91,15 @@ describe('AltStream check-in redemption', () => {
         expect(await handleAltstreamCheckinRedemption(CHANNEL, events.redemption)).toBe('failed');
     });
 
+    it('parses the redemption chat event that AltStream sends (seen live)', () => {
+        const live = { id: '2024794336', type: 'redemption', source: 'local', sentAt: 1796349704000, author: { id: '3afbc509-b57a-44d8-98b1-dfa0586bb9a9', displayName: 'ParfaitFair', channelName: 'parfaitfair', roles: { broadcaster: true, isBot: false }, badges: ['broadcaster'] }, redemption: { id: '11422', rewardId: '3506', from: { id: '3afbc509-b57a-44d8-98b1-dfa0586bb9a9', displayName: 'ParfaitFair', channelName: 'parfaitfair' }, rewardName: 'Text-to-speech', cost: 100, pointsName: 'Points', userInput: 'vibe check' } };
+        expect(parseAltstreamRedemption(live)).toEqual({
+            redemptionId: '11422',
+            rewardId: '3506',
+            user: { id: '3afbc509-b57a-44d8-98b1-dfa0586bb9a9', login: 'parfaitfair', displayName: 'ParfaitFair' },
+        });
+    });
+
     it('parses close variants of the redemption shape', () => {
         expect(parseAltstreamRedemption({ redemption: { id: 7, reward: { id: 'r1' }, redeemer: { id: 'u1', login: 'Bob' } } }))
             .toEqual({ redemptionId: '7', rewardId: 'r1', user: { id: 'u1', login: 'bob', displayName: null } });
