@@ -12,7 +12,7 @@
 import axios from 'axios';
 import config from '../../config/index.js';
 import logger from '../../lib/logger.js';
-import { getAnyBotToken, getBotCredential, invalidateBotCredential } from './credentials.js';
+import { getAnyBotCredential, getBotCredential, invalidateBotCredential } from './credentials.js';
 import { stripPlatform } from '../../lib/platform.js';
 
 export const REQUEST_TIMEOUT_MS = 10 * 1000;
@@ -63,19 +63,33 @@ export function parseRetryAfter(header) {
     return Math.min(Math.max(ms, 0), MAX_RETRY_AFTER_MS);
 }
 
-async function _waitForSlot() {
-    const blockedMs = blockedUntil - Date.now();
-    if (blockedMs > 0) await sleep(blockedMs);
+// Callers take a slot one at a time. Without this, callers that wait together each
+// drop a timestamp that is still in the window, and a burst passes the limit.
+let slotQueue = Promise.resolve();
 
-    const now = Date.now();
-    while (recentRequests.length && now - recentRequests[0] >= WINDOW_MS) recentRequests.shift();
-    while (recentRequests.length >= REQUESTS_PER_MINUTE) {
-        // Wait for the oldest request to leave the window, then drop it.
-        const waitMs = WINDOW_MS - (Date.now() - recentRequests[0]);
-        if (waitMs > 0) await sleep(waitMs);
-        recentRequests.shift();
+async function _takeSlot() {
+    for (;;) {
+        const now = Date.now();
+        // Checked on each pass: a 429 can set it while this caller sleeps.
+        const blockedMs = blockedUntil - now;
+        if (blockedMs > 0) {
+            await sleep(blockedMs);
+            continue;
+        }
+        while (recentRequests.length && now - recentRequests[0] >= WINDOW_MS) recentRequests.shift();
+        if (recentRequests.length < REQUESTS_PER_MINUTE) {
+            recentRequests.push(now);
+            return;
+        }
+        // Wait for the oldest request to leave the window.
+        await sleep(Math.max(WINDOW_MS - (now - recentRequests[0]), 1));
     }
-    recentRequests.push(Date.now());
+}
+
+function _waitForSlot() {
+    const turn = slotQueue.then(_takeSlot);
+    slotQueue = turn.catch(() => {});
+    return turn;
 }
 
 /**
@@ -159,7 +173,14 @@ export async function sendChatMessage(channelName, text, { replyToId = null } = 
 export async function getUser(login, { channelName = null } = {}) {
     const bare = stripPlatform(String(login || '')).toLowerCase();
     if (!bare) return null;
-    const token = (channelName && await _channelToken(channelName)) || await getAnyBotToken();
+    let token = channelName ? await _channelToken(channelName) : null;
+    // The channel that owns the token in use. It is not always `channelName`.
+    let tokenChannel = token ? channelName : null;
+    if (!token) {
+        const fallback = await getAnyBotCredential();
+        token = fallback?.botToken || null;
+        tokenChannel = fallback?.channelName || null;
+    }
     if (!token) {
         logger.debug({ login: bare }, '[AltStream] No bot token available for a user lookup');
         return null;
@@ -167,7 +188,7 @@ export async function getUser(login, { channelName = null } = {}) {
     const { status, data } = await _request({ method: 'GET', path: `/api/v2/users/${encodeURIComponent(bare)}`, token, label: 'users' });
     if (status === 404) return null;
     if (status < 200 || status >= 300 || !data || data.id === undefined || data.id === null) {
-        if (channelName) _onUnauthorized(channelName, status, 'users');
+        if (tokenChannel) _onUnauthorized(tokenChannel, status, 'users');
         logger.warn({ login: bare, status }, '[AltStream] User lookup failed');
         return null;
     }
@@ -231,6 +252,7 @@ export async function updateRedemption(channelName, redemptionId, action) {
 export function _resetAltstreamClient() {
     recentRequests.length = 0;
     blockedUntil = 0;
+    slotQueue = Promise.resolve();
 }
 export function _setSleep(fn) {
     sleep = fn;

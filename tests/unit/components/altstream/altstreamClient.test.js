@@ -7,13 +7,13 @@ jest.mock('../../../../src/config/index.js', () => ({
 }));
 jest.mock('../../../../src/components/altstream/credentials.js', () => ({
     getBotCredential: jest.fn(),
-    getAnyBotToken: jest.fn(),
+    getAnyBotCredential: jest.fn(),
     invalidateBotCredential: jest.fn(),
 }));
 
 import axios from 'axios';
 import logger from '../../../../src/lib/logger.js';
-import { getAnyBotToken, getBotCredential, invalidateBotCredential } from '../../../../src/components/altstream/credentials.js';
+import { getAnyBotCredential, getBotCredential, invalidateBotCredential } from '../../../../src/components/altstream/credentials.js';
 import {
     MAX_MESSAGE_LENGTH,
     REQUEST_TIMEOUT_MS,
@@ -36,9 +36,15 @@ function allLoggedText() {
 beforeEach(() => {
     _resetAltstreamClient();
     sleeps.length = 0;
-    _setSleep(async (ms) => { sleeps.push(ms); });
+    // The fake sleep moves the fake clock, so a wait ends as it does in real time.
+    jest.useFakeTimers();
+    _setSleep(async (ms) => { sleeps.push(ms); jest.advanceTimersByTime(ms); });
     getBotCredential.mockResolvedValue({ botToken: TOKEN, botName: 'SageBot' });
-    getAnyBotToken.mockResolvedValue(TOKEN);
+    getAnyBotCredential.mockResolvedValue({ channelName: 'as:otherchannel', botToken: TOKEN });
+});
+
+afterEach(() => {
+    jest.useRealTimers();
 });
 
 describe('sendChatMessage', () => {
@@ -133,9 +139,35 @@ describe('getUser', () => {
     });
 
     it('uses any channel token when none is given, and returns null with none at all', async () => {
-        getAnyBotToken.mockResolvedValue(null);
+        getAnyBotCredential.mockResolvedValue(null);
         expect(await getUser('bob')).toBeNull();
         expect(axios.request).not.toHaveBeenCalled();
+    });
+
+    it('forgets the token of the channel that owns it when AltStream refuses a fallback token', async () => {
+        axios.request.mockResolvedValue({ status: 401, data: {} });
+        expect(await getUser('bob')).toBeNull();
+        expect(invalidateBotCredential).toHaveBeenCalledWith('as:otherchannel');
+
+        invalidateBotCredential.mockClear();
+        getBotCredential.mockResolvedValue(null);
+        expect(await getUser('bob', { channelName: 'as:notoken' })).toBeNull();
+        expect(invalidateBotCredential).toHaveBeenCalledWith('as:otherchannel');
+        expect(invalidateBotCredential).not.toHaveBeenCalledWith('as:notoken');
+    });
+});
+
+describe('rate limit', () => {
+    it('keeps concurrent callers inside the limit of the window', async () => {
+        const starts = [];
+        axios.request.mockImplementation(async () => { starts.push(Date.now()); return { status: 200, data: { id: 1 } }; });
+        await Promise.all(Array.from({ length: 70 }, () => sendChatMessage('as:parfaitfair', 'hello')));
+
+        expect(starts).toHaveLength(70);
+        for (const start of starts) {
+            const inWindow = starts.filter(other => other <= start && start - other < 60000).length;
+            expect(inWindow).toBeLessThanOrEqual(55);
+        }
     });
 });
 

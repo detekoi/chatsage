@@ -164,7 +164,13 @@ export async function resolveUserIds(logins) {
 async function _lookUpAltStreamLogins(logins) {
     const found = new Map();
     const now = Date.now();
-    const toAsk = logins.filter(login => !((altstreamMisses.get(login) || 0) > now));
+    const toAsk = logins.filter(login => {
+        const until = altstreamMisses.get(login);
+        if (until === undefined) return true;
+        if (until > now) return false;
+        altstreamMisses.delete(login);
+        return true;
+    });
     if (toAsk.length > ALTSTREAM_LOOKUPS_PER_CALL) {
         logger.debug({ count: toAsk.length, limit: ALTSTREAM_LOOKUPS_PER_CALL }, '[UserIdentity] Too many AltStream logins to look up; asking about the first few');
     }
@@ -173,7 +179,7 @@ async function _lookUpAltStreamLogins(logins) {
             const user = await getAltstreamUser(stripPlatform(login));
             const qualifiedLogin = user ? normalizeLogin(withPlatform(PLATFORM_ALTSTREAM, user.channelName)) : null;
             if (!user || !qualifiedLogin) {
-                altstreamMisses.set(login, now + ALTSTREAM_MISS_TTL_MS);
+                _touch(altstreamMisses, login, now + ALTSTREAM_MISS_TTL_MS);
                 continue;
             }
             const id = withPlatform(PLATFORM_ALTSTREAM, user.id);
@@ -186,6 +192,11 @@ async function _lookUpAltStreamLogins(logins) {
         }
     }
     return found;
+}
+
+/** Test seam. */
+export function _altstreamMissCount() {
+    return altstreamMisses.size;
 }
 
 /** Test seam. */

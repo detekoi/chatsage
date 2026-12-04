@@ -29,6 +29,7 @@ import logger from '../../../../src/lib/logger.js';
 import { getActiveChannels } from '../../../../src/lib/allowList.js';
 import {
     _resetCredentials,
+    getAnyBotCredential,
     getAnyBotToken,
     getBotCredential,
     getCachedBotName,
@@ -81,6 +82,7 @@ describe('AltStream bot credentials', () => {
             { broadcasterId: 'as:id-1', channelName: 'as:parfaitfair' },
         ]);
         expect(await getAnyBotToken()).toBe('tok-1');
+        expect(await getAnyBotCredential()).toEqual({ channelName: 'as:parfaitfair', botToken: 'tok-1' });
         expect(getActiveChannels).toHaveBeenCalledWith({ platform: 'altstream' });
     });
 

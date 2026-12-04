@@ -273,10 +273,12 @@ function _subjectNames(memory, platform = PLATFORM_TWITCH) {
 }
 
 // Drops opted-out users from a memory's subjects, both the ID and the name it was saved under.
+// Also drops an ID from another platform: a channel's memories are about its own platform's users.
 function _withoutOptedOut(cache, subjects, subjectIds) {
     const keptIds = {};
     const droppedNames = new Set();
     for (const [id, login] of Object.entries(subjectIds || {})) {
+        if (platformOf(id) !== (cache.platform || PLATFORM_TWITCH)) continue;
         if (cache.optedOut.has(id)) droppedNames.add(login);
         else keptIds[id] = login;
     }

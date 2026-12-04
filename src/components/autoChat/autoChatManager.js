@@ -476,7 +476,8 @@ async function maybeSendRaidCelebration(channelName, raiderUserName, viewerCount
 async function maybeSendTipCelebration(channelName, supporterName, amount, currency) {
     const cfg = await getChannelAutoChatConfig(channelName);
     if (cfg.categories.subscriptions !== true) return;
-    const context = getContextManager().getContextForLLM(channelName, 'system', 'event-tip');
+    // A tip or a purchase can be the first event after a cold start, before the channel has context.
+    const context = getContextManager().getContextForLLM(channelName, 'system', 'event-tip') || { channelName };
     const contextPrompt = buildContextPrompt(context);
     const who = sanitizeForPrompt(supporterName) || 'A viewer';
     const safeCurrency = sanitizeForPrompt(currency || '').replace(/[^A-Za-z$€£¥]/g, '').slice(0, 5);
@@ -493,7 +494,8 @@ async function maybeSendTipCelebration(channelName, supporterName, amount, curre
 async function maybeSendShopCelebration(channelName, itemName) {
     const cfg = await getChannelAutoChatConfig(channelName);
     if (cfg.categories.subscriptions !== true) return;
-    const context = getContextManager().getContextForLLM(channelName, 'system', 'event-shop');
+    // A tip or a purchase can be the first event after a cold start, before the channel has context.
+    const context = getContextManager().getContextForLLM(channelName, 'system', 'event-shop') || { channelName };
     const contextPrompt = buildContextPrompt(context);
     const item = sanitizeForPrompt(itemName);
     const prompt = `Someone just bought ${item ? `"${item}"` : 'something'} from the channel shop. Write ONE short, warm thank-you that references current stream context. Do NOT reveal or guess the buyer's username. ≤22 words.`;

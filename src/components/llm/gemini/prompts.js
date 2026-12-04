@@ -20,7 +20,7 @@
 import { getCachedPersona, getCachedPersonaById } from '../../context/personaStorage.js';
 import { isDeslopEnabled, isDeslopEnabledById } from '../../context/responseStyleStorage.js';
 import { DESLOP_STYLE_BLOCK } from '../../../lib/deslop.js';
-import { platformDisplayName, platformOf } from '../../../lib/platform.js';
+import { platformDisplayName, platformOf, stripPlatform } from '../../../lib/platform.js';
 
 // The prompts name the streaming platform the bot is on. Twitch is the default and its
 // text is fixed: the exported constants below are the Twitch versions, byte for byte.
@@ -309,7 +309,7 @@ export const CHAT_SAGE_SYSTEM_INSTRUCTION = buildSystemInstruction(null);
  * @returns {string} The formatted context string.
  */
 export function buildContextPrompt(context) {
-    const channelName = context.channelName || "N/A";
+    const channelName = stripPlatform(context.channelName) || "N/A";
     const bio = context.broadcasterBio || null;
     const game = context.streamGame || "N/A";
     const title = context.streamTitle || "N/A";

@@ -97,6 +97,13 @@ describe('qualifyFor', () => {
         expect(qualifyFor('foo', undefined)).toBeUndefined();
     });
 
+    it('drops a value that carries another platform prefix in a Twitch channel', () => {
+        expect(qualifyFor('foo', 'as:alice')).toBe('');
+        expect(qualifyFor('#foo', '@as:alice')).toBe('');
+        expect(qualifyFor('foo', ' @AS:Alice ')).toBe('');
+        expect(qualifyFor('foo', '@bob')).toBe('@bob');
+    });
+
     it('qualifies for an AltStream channel', () => {
         expect(qualifyFor('as:foo', 'bob')).toBe('as:bob');
         expect(qualifyFor('#as:foo', 'as:bob')).toBe('as:bob');

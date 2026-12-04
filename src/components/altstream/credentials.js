@@ -110,15 +110,24 @@ export function invalidateBotCredential(channelName) {
 }
 
 /**
- * Some channel's bot token, for API calls that are not about one channel (user lookups).
+ * Some channel's bot token, for API calls that are not about one channel (user lookups),
+ * with the channel that owns it, so a refused token is forgotten for the right channel.
+ * @returns {Promise<{channelName: string, botToken: string}|null>}
+ */
+export async function getAnyBotCredential() {
+    for (const { channelName } of getActiveChannels({ platform: PLATFORM_ALTSTREAM })) {
+        const credential = await getBotCredential(channelName);
+        if (credential) return { channelName, botToken: credential.botToken };
+    }
+    return null;
+}
+
+/**
+ * Some channel's bot token. See getAnyBotCredential.
  * @returns {Promise<string|null>}
  */
 export async function getAnyBotToken() {
-    for (const { channelName } of getActiveChannels({ platform: PLATFORM_ALTSTREAM })) {
-        const credential = await getBotCredential(channelName);
-        if (credential) return credential.botToken;
-    }
-    return null;
+    return (await getAnyBotCredential())?.botToken ?? null;
 }
 
 /** Test seam. */

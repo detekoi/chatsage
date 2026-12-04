@@ -143,13 +143,21 @@ export function withPlatform(platform, raw) {
  * Qualifies a value for the platform of a channel. Returns `raw` untouched
  * (same value, same type) for a Twitch channel, so Twitch code paths that
  * pass through here see exactly what they saw before.
+ *
+ * The value is often text that a viewer typed. In a Twitch channel, a value
+ * that carries the prefix of another platform ('as:bob', '@AS:bob') becomes
+ * '', so a viewer cannot send a lookup to another platform.
  * @param {string} channelName - Channel name, with or without '#'.
  * @param {*} raw
  * @returns {*}
  */
 export function qualifyFor(channelName, raw) {
+    if (typeof raw !== 'string') return raw;
     const platform = platformOf(channelName);
-    if (platform === PLATFORM_TWITCH || typeof raw !== 'string') return raw;
+    if (platform === PLATFORM_TWITCH) {
+        const typed = raw.trim().replace(/^[@#]+/, '').toLowerCase();
+        return platformOf(typed) === PLATFORM_TWITCH ? raw : '';
+    }
     return withPlatform(platform, raw);
 }
 

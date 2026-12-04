@@ -48,6 +48,15 @@ describe('AltStream celebrations', () => {
         expect(generateStandardResponse.mock.calls[0][1]).toMatch(/^A viewer just sent a tip\./);
     });
 
+    it('thanks a tipper and a buyer when the channel has no context yet', async () => {
+        getContextManager.mockReturnValue({ getContextForLLM: jest.fn(() => null), getBotLanguage: () => null });
+        await notifyTip(CHANNEL, 'GenerousOne', 5, 'USD');
+        await notifyShopPurchase(CHANNEL, 'Sticker pack');
+        expect(buildContextPrompt).toHaveBeenCalledTimes(2);
+        expect(buildContextPrompt).toHaveBeenCalledWith({ channelName: CHANNEL });
+        expect(enqueueAnnouncement).toHaveBeenCalledTimes(2);
+    });
+
     it('thanks a shop purchase without naming the buyer', async () => {
         await notifyShopPurchase(CHANNEL, 'Sticker pack');
         const prompt = generateStandardResponse.mock.calls[0][1];

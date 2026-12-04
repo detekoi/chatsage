@@ -1,6 +1,7 @@
 // src/components/customCommands/variableParser.js
 import logger from '../../lib/logger.js';
 import { t, toLocaleCode } from '../../lib/i18n.js';
+import { stripPlatform } from '../../lib/platform.js';
 
 /**
  * Parses and resolves variables in a custom command response template.
@@ -112,7 +113,8 @@ async function _resolveVariable(variableContent, context) {
 
     // $(channel)
     if (lowerContent === 'channel') {
-        return channel || 'unknown';
+        // The login as viewers see it: an AltStream channel is 'as:<login>' in memory.
+        return stripPlatform(channel) || 'unknown';
     }
 
     // $(args)

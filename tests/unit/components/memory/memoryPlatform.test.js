@@ -70,11 +70,31 @@ describe('memory opt-outs across platforms', () => {
             text: 'bob and carol run the speedrun bets',
             keys: ['speedrun bets'],
             subjects: ['bob', 'carol'],
-            subjectIds: { 'as:1': 'bob', '1': 'carol' },
+            subjectIds: { 'as:1': 'bob', 'as:2': 'carol' },
             source: 'manual',
         });
-        expect(result.memory.subjectIds).toEqual({ 1: 'carol' });
+        expect(result.memory.subjectIds).toEqual({ 'as:2': 'carol' });
         expect(result.memory.subjects).toEqual(['carol']);
+    });
+
+    it('drops a subject ID from another platform from a saved memory', async () => {
+        const onTwitch = await saveMemory('foo', {
+            text: 'bob and carol run the speedrun bets',
+            keys: ['speedrun bets'],
+            subjects: ['bob', 'carol'],
+            subjectIds: { 'as:1': 'bob', '2': 'carol' },
+            source: 'manual',
+        });
+        expect(onTwitch.memory.subjectIds).toEqual({ 2: 'carol' });
+
+        const onAltStream = await saveMemory('as:foo', {
+            text: 'dave keeps the parfait count',
+            keys: ['parfait count'],
+            subjects: ['dave', 'erin'],
+            subjectIds: { '1': 'dave', 'as:2': 'erin' },
+            source: 'manual',
+        });
+        expect(onAltStream.memory.subjectIds).toEqual({ 'as:2': 'erin' });
     });
 });
 
