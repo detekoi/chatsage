@@ -17,6 +17,7 @@ import { getEmoteImageParts } from '../../../lib/geminiEmoteDescriber.js';
 import { logConversation } from '../../llm/conversationStorage.js';
 import { pronounService } from '../../../lib/pronounService.js';
 import { qualifyFor } from '../../../lib/platform.js';
+import { withReplyParent } from '../../../lib/replyParent.js';
 import { sendLocalized } from '../../../lib/localizedMessage.js';
 import { getCachedPersona } from '../../context/personaStorage.js';
 
@@ -180,7 +181,7 @@ const askHandler = {
                 } else {
                     // Failed to get IANA from LLM, even though regex matched a location.
                     logger.warn(`[${channelName}] Regex extracted location "${locationForTime}", but LLM failed to find IANA. Using unified generation.`);
-                    const userQueryWithContext = `The user is ${userName}. Their message is: ${userQuery}`;
+                    const userQueryWithContext = withReplyParent(channelName, user, `The user is ${userName}. Their message is: ${userQuery}`);
                     const responseText = await generateUnifiedResponse(contextPrompt, userQueryWithContext, { channelName });
                     await handleAskResponseFormatting(channel, userName, responseText, userQuery, user?.id || user?.['message-id'] || null);
                 }
@@ -188,7 +189,7 @@ const askHandler = {
             }
 
             // --- Not a regex-matched time query. The model decides whether to search. ---
-            const userQueryWithContext = `The user is ${userName}. Their message is: ${userQuery}`;
+            const userQueryWithContext = withReplyParent(channelName, user, `The user is ${userName}. Their message is: ${userQuery}`);
             const responseText = await generateStandardResponse(contextPrompt, userQueryWithContext, { emoteImageParts, webSearch: true, channelName });
 
             await handleAskResponseFormatting(channel, userName, responseText, userQuery, user?.id || user?.['message-id'] || null);

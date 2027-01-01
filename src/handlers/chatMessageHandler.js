@@ -21,6 +21,7 @@ import {
 import { isPrivilegedUser } from '../lib/permissions.js';
 import { noteUser } from '../lib/userIdentity.js';
 import { isBotUser } from '../lib/botIdentity.js';
+import { unwrapReplyCommand } from '../lib/replyParent.js';
 
 /**
  * Handle a chat message from any source (EventSub or IRC).
@@ -56,6 +57,9 @@ export async function handleChatMessage(channel, tags, message) {
         logger.error({ err: allowErr, channel: cleanChannel }, '[ChatHandler] Error checking allow-list. Ignoring message as a safety measure.');
         return;
     }
+
+    // Everything below tests for a leading '!', so a command sent as a reply is unwrapped once here.
+    message = unwrapReplyCommand(message, tags);
 
     const contextManager = getContextManager();
     const geoManager = getGeoGameManager();
