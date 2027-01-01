@@ -47,3 +47,24 @@ export function withReplyParent(channelName, tags, query) {
     const line = formatReplyParent(getReplyParent(channelName, tags));
     return line ? `${line}\n${query}` : query;
 }
+
+/**
+ * Twitch starts a reply's text with "@<parent name> ", which hides a command behind it.
+ * Returns the command without that mention, and every other message unchanged: an
+ * "@user !ask" that is not a reply, and a reply that is not a command.
+ * @param {string} message - The raw chat message.
+ * @param {object} tags - Tags of the message.
+ * @returns {string}
+ */
+export function unwrapReplyCommand(message, tags) {
+    if (typeof message !== 'string') return message;
+    const trimmed = message.trimStart();
+    for (const name of [tags?.['reply-parent-display-name'], tags?.['reply-parent-user-login']]) {
+        if (!name) continue;
+        const prefix = `@${name}`.toLowerCase();
+        if (!trimmed.toLowerCase().startsWith(prefix)) continue;
+        const rest = trimmed.slice(prefix.length);
+        if (/^\s+!/.test(rest)) return rest.trimStart();
+    }
+    return message;
+}
