@@ -9,6 +9,7 @@ import * as sharedChatManager from '../twitch/sharedChatManager.js';
 import { pronounService } from '../../lib/pronounService.js';
 import { channelSupports, qualifyFor } from '../../lib/platform.js';
 import { retrieveMemories, formatMemoriesForPrompt } from '../memory/memoryManager.js';
+import { formatReplyParent } from '../../lib/replyParent.js';
 import { applyDeslop, summaryStyleOptions } from '../../lib/deslop.js';
 
 /** Catalog key of the generic LLM error, exported so callers can substitute a more specific message. */
@@ -161,10 +162,6 @@ export function smartTruncate(text, maxLength) {
     return text.substring(0, maxLength - 1).trim() + '.';
 }
 
-// Twitch caps a chat message at 500 chars, so a parent body never exceeds this; the
-// guard only matters if a caller hands in something else.
-const MAX_REPLY_PARENT_CHARS = 500;
-
 /**
  * Looks up the Twitch shared-chat session a channel is currently part of, if any.
  * Never throws: a failed lookup is treated as "not in a shared session".
@@ -221,19 +218,6 @@ export async function recordBotExchange(cleanChannel, displayName, userMessage, 
     } catch (err) {
         logger.warn({ err, channel: cleanChannel }, '[ChatSession] Failed to record command exchange');
     }
-}
-
-/**
- * Formats the message the user replied to so the model sees what "it" refers to.
- * @param {{displayName?: string, text?: string, isBot?: boolean}|null} replyParent
- * @returns {string|null}
- */
-function formatReplyParent(replyParent) {
-    const text = typeof replyParent?.text === 'string' ? replyParent.text.trim() : '';
-    if (!text) return null;
-    const clipped = text.length > MAX_REPLY_PARENT_CHARS ? `${text.slice(0, MAX_REPLY_PARENT_CHARS - 1)}…` : text;
-    const who = replyParent.isBot ? 'your earlier message' : `${replyParent.displayName || 'another user'}'s message`;
-    return `[Replying to ${who}: "${clipped}"]`;
 }
 
 /**

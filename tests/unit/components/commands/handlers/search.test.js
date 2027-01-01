@@ -84,6 +84,20 @@ describe('Search Command Handler', () => {
             );
         });
 
+        test('should include the replied-to message in the search query', async () => {
+            const context = createMockContext(['when', 'did', 'this', 'happen?'], '#testchannel', {
+                username: 'testuser', 'display-name': 'TestUser', id: '123',
+                'reply-parent-user-login': 'otheruser',
+                'reply-parent-display-name': 'OtherUser',
+                'reply-parent-msg-body': 'a baker insulted the bread'
+            });
+            await searchHandler.execute(context);
+
+            expect(generateSearchResponse.mock.calls[0][1]).toBe(
+                '[Replying to OtherUser\'s message: "a baker insulted the bread"]\nTestUser is asking: "when did this happen?"'
+            );
+        });
+
         test('should include username in the search query', async () => {
             const context = createMockContext(['test', 'query']);
             await searchHandler.execute(context);

@@ -8,6 +8,7 @@ import { applyDeslop, summaryStyleOptions } from '../../../lib/deslop.js';
 import { enqueueMessage } from '../../../lib/ircSender.js';
 import { logConversation } from '../../llm/conversationStorage.js';
 import { getEmoteImageParts } from '../../../lib/geminiEmoteDescriber.js';
+import { withReplyParent } from '../../../lib/replyParent.js';
 import { sendLocalized } from '../../../lib/localizedMessage.js';
 
 // Define IRC message length limit (be conservative)
@@ -54,7 +55,8 @@ const searchHandler = {
             const emoteImageParts = await getEmoteImageParts(user);
 
             // 2. Use one-shot generateSearchResponse with web search
-            const searchQuery = `${userName} is asking: "${userQuery}"`;
+            // A reply's parent message says what "this" refers to
+            const searchQuery = withReplyParent(channelName, user, `${userName} is asking: "${userQuery}"`);
             const initialResponseText = await generateSearchResponse(contextPrompt, searchQuery, { emoteImageParts, channelName });
 
             if (!initialResponseText || initialResponseText.trim().length === 0) {

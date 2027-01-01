@@ -71,6 +71,20 @@ describe('Ask Command Handler', () => {
         });
     });
 
+    test('should include the replied-to message in the prompt', async () => {
+        const context = createMockContext(['is', 'this', 'true?'], '#testchannel', {
+            username: 'testuser', 'display-name': 'TestUser', id: '123',
+            'reply-parent-user-login': 'otheruser',
+            'reply-parent-display-name': 'OtherUser',
+            'reply-parent-msg-body': 'a baker insulted the bread'
+        });
+        await askHandler.execute(context);
+
+        expect(generateStandardResponse.mock.calls[0][1]).toBe(
+            '[Replying to OtherUser\'s message: "a baker insulted the bread"]\nThe user is TestUser. Their message is: is this true?'
+        );
+    });
+
     describe('Markdown Removal', () => {
         test('should remove asterisk markdown from standard responses', async () => {
             generateStandardResponse.mockResolvedValue('The movie **Ladyhawke** is a classic');
